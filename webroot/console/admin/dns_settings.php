@@ -43,7 +43,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'soa_retry' => intval($_POST['soa_retry'] ?? 3600),
                     'soa_expire' => intval($_POST['soa_expire'] ?? 604800),
                     'soa_minimum' => intval($_POST['soa_minimum'] ?? 86400),
-                    'dnssec_hold_period_days' => intval($_POST['dnssec_hold_period_days'] ?? 7)
+                    'dnssec_hold_period_days' => intval($_POST['dnssec_hold_period_days'] ?? 7),
+                    'soa_serial_format' => in_array($_POST['soa_serial_format'] ?? 'date', ['date', 'counter'], true) ? $_POST['soa_serial_format'] : 'date'
                 ];
 
                 // Nameservers
@@ -84,6 +85,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 foreach ($dnsSettings as $key => $value) {
                     $db->execute("UPDATE global_settings SET setting_value = ? WHERE setting_key = ?", [$value, $key]);
                 }
+                // soa_serial_format has no row on installs created before it existed; set() inserts it if missing
+                $settings->set('soa_serial_format', $dnsSettings['soa_serial_format'], 'SOA serial format: date (YYYYMMDDNN) or counter (incrementing)', 'dns');
                 $message = 'DNS settings updated successfully.';
                 $messageType = 'success';
             } catch (Exception $e) {
@@ -96,7 +99,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 // Current DNS settings
 $dnsSettings = [];
-$dnsKeys = ['soa_contact', 'default_ttl', 'soa_refresh', 'soa_retry', 'soa_expire', 'soa_minimum', 'dnssec_hold_period_days'];
+$dnsKeys = ['soa_contact', 'default_ttl', 'soa_refresh', 'soa_retry', 'soa_expire', 'soa_minimum', 'dnssec_hold_period_days', 'soa_serial_format'];
 foreach ($dnsKeys as $key) {
     $row = $db->fetch("SELECT setting_value FROM global_settings WHERE setting_key = ?", [$key]);
     $dnsSettings[$key] = $row['setting_value'] ?? '';
@@ -189,6 +192,14 @@ include $_SERVER['DOCUMENT_ROOT'] . '/includes/header.php';
                                 <input type="number" class="form-control" id="soa_minimum" name="soa_minimum" value="<?php echo htmlspecialchars($dnsSettings['soa_minimum']); ?>" min="60" required>
                             </div>
                         </div>
+                        <div class="mb-3">
+                            <label class="form-label" for="soa_serial_format">SOA Serial Format</label>
+                            <select class="form-select" id="soa_serial_format" name="soa_serial_format">
+                                <option value="date" <?php echo ($dnsSettings['soa_serial_format'] ?: 'date') === 'date' ? 'selected' : ''; ?>>Date (YYYYMMDDNN) &mdash; new zones start at YYYYMMDD01, up to 99 changes per day</option>
+                                <option value="counter" <?php echo $dnsSettings['soa_serial_format'] === 'counter' ? 'selected' : ''; ?>>Counter &mdash; new zones start at 1, increments by 1 on every change</option>
+                            </select>
+                            <small class="text-muted">Applies to new zones and to serial bumps on existing zones. Choose Counter for zones that change more than 99 times a day. Existing serials are not rewritten &mdash; the next change continues from the zone's current serial.</small>
+                        </div>
                         <hr class="text-primary">
                         <div class="mb-3">
                             <label for="dnssec_hold_period_days" class="form-label">DNSSEC Timed Rollover Hold (days)</label>
@@ -215,6 +226,7 @@ include $_SERVER['DOCUMENT_ROOT'] . '/includes/header.php';
                         <dt class="col-sm-5">SOA Retry:</dt><dd class="col-sm-7"><?php echo number_format($dnsSettings['soa_retry']); ?> s</dd>
                         <dt class="col-sm-5">SOA Expire:</dt><dd class="col-sm-7"><?php echo number_format($dnsSettings['soa_expire']); ?> s</dd>
                         <dt class="col-sm-5">SOA Minimum:</dt><dd class="col-sm-7"><?php echo number_format($dnsSettings['soa_minimum']); ?> s</dd>
+                        <dt class="col-sm-5">SOA Serial:</dt><dd class="col-sm-7"><?php echo ($dnsSettings['soa_serial_format'] ?? 'date') === 'counter' ? 'Counter' : 'Date (YYYYMMDDNN)'; ?></dd>
                         <dt class="col-sm-5">DNSSEC Hold:</dt><dd class="col-sm-7"><?php echo (int)($dnsSettings['dnssec_hold_period_days'] ?: 7); ?> days</dd>
                     </dl>
                     <div class="alert alert-info alert-static mt-3 mb-0 small"><i class="bi bi-info-circle me-1"></i>Applied to newly created zones only.</div>

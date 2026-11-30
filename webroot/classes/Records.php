@@ -19,6 +19,7 @@ class Records {
     private $db;
     private $domain;
     private $auditLog;
+    private $settings;
     
     // Supported record types with validation patterns
     private $recordTypes = [
@@ -87,6 +88,7 @@ class Records {
         $this->db = Database::getInstance();
         $this->domain = new Domain();
         $this->auditLog = new AuditLog();
+        $this->settings = new Settings();
     }
     
     /**
@@ -730,19 +732,31 @@ class Records {
         if ($soa) {
             $parts = explode(' ', $soa['content']);
             if (count($parts) >= 7) {
-                // Update serial (YYYYMMDDNN format)
-                $today = date('Ymd');
                 $currentSerial = $parts[2];
-                
-                if (substr($currentSerial, 0, 8) === $today) {
-                    // Same day, increment counter
-                    $counter = intval(substr($currentSerial, 8)) + 1;
-                    $newSerial = $today . sprintf('%02d', $counter);
+                $format = $this->settings->get('soa_serial_format', 'date');
+
+                if ($format === 'counter') {
+                    // Incrementing counter: always previous serial + 1,
+                    // wrapping at the 32-bit serial limit (RFC 1982)
+                    $next = intval($currentSerial) + 1;
+                    if ($next > 4294967295) {
+                        $next = 1;
+                    }
+                    $newSerial = (string)$next;
                 } else {
-                    // New day, start with 01
-                    $newSerial = $today . '01';
+                    // Date format (YYYYMMDDNN): NN allows up to 99 changes per day
+                    $today = date('Ymd');
+
+                    if (substr($currentSerial, 0, 8) === $today) {
+                        // Same day, increment counter
+                        $counter = intval(substr($currentSerial, 8)) + 1;
+                        $newSerial = $today . sprintf('%02d', $counter);
+                    } else {
+                        // New day, start with 01
+                        $newSerial = $today . '01';
+                    }
                 }
-                
+
                 $parts[2] = $newSerial;
                 $newContent = implode(' ', $parts);
                 
