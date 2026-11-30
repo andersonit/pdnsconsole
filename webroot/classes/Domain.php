@@ -472,8 +472,9 @@ class Domain {
         $soaExpire = $this->settings->get('soa_expire', '604800');
         $soaMinimum = $this->settings->get('soa_minimum', '86400');
         
-        // Serial number (YYYYMMDD01 format)
-        $serial = date('Ymd') . '01';
+        // Serial number: format chosen in DNS Settings
+        // (date = YYYYMMDD01, counter = starts at 1 and increments per change)
+        $serial = $this->settings->get('soa_serial_format', 'date') === 'counter' ? '1' : date('Ymd') . '01';
         
         $soaContent = sprintf('%s %s %s %s %s %s %s',
             $primaryNS,

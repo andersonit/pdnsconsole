@@ -314,6 +314,7 @@ INSERT INTO global_settings (setting_key, setting_value, description, category) 
 ('soa_retry', '3600', 'SOA retry interval (seconds)', 'dns'),
 ('soa_expire', '604800', 'SOA expire interval (seconds)', 'dns'),
 ('soa_minimum', '86400', 'SOA minimum TTL (seconds)', 'dns'),
+('soa_serial_format', 'date', 'SOA serial format: date (YYYYMMDDNN) or counter (incrementing)', 'dns'),
 
 -- System settings
 ('session_timeout', '3600', 'Session timeout in seconds', 'security'),
