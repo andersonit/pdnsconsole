@@ -2,7 +2,7 @@
 
 All notable changes to PDNS Console are documented in this file.
 
-Versions use the format **1.YYMMDD** — major version 1 followed by the release date (for example, `1.261130` is the November 30, 2026 release). Each version is tagged in git (`v1.YYMMDD`) and published as a GitHub Release with these notes; no binary downloads are required — update by pulling the tagged code, as usual.
+Versions use the format **1.YYMMDD** — major version 1 followed by the release date (for example, `1.261130` is the November 30, 2026 release). Each version is tagged in git (`1.YYMMDD`) and published as a GitHub Release with these notes; no binary downloads are required — update by pulling the tagged code, as usual.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
@@ -25,4 +25,4 @@ First release since PDNS Console entered public production. Headlines: slave (se
 
 - **Theme API now requires authentication.** `api/theme.php` previously served theme data without any login check and leaked stack traces on errors. It now requires a logged-in session and returns generic error messages. **All installs should update.**
 
-[1.261130]: https://github.com/andersonit/pdnsconsole/releases/tag/v1.261130
+[1.261130]: https://github.com/andersonit/pdnsconsole/releases/tag/1.261130
