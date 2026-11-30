@@ -380,7 +380,7 @@ if (class_exists('LicenseManager')) {
     <?php endif; ?>
 
     <?php if ($isSlaveZone): ?>
-        <div class="alert alert-info d-flex flex-wrap align-items-center gap-3">
+        <div class="alert alert-info alert-static d-flex flex-wrap align-items-center gap-3">
             <div class="d-flex align-items-start">
                 <i class="bi bi-cloud-download fs-4 me-3"></i>
                 <div>

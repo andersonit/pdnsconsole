@@ -156,7 +156,7 @@ $pageTitle = 'Add Slave Zone';
                 <p class="text-muted mb-0">Host a read-only copy of a zone that lives on an external DNS server</p>
             </div>
 
-            <div class="alert alert-info">
+            <div class="alert alert-info alert-static">
                 <i class="bi bi-info-circle me-2"></i>
                 <strong>Use this only for domains hosted on external DNS servers.</strong>
                 A slave zone is pulled from its master server by zone transfer (AXFR) and is
