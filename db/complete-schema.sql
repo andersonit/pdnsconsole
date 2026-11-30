@@ -350,8 +350,8 @@ INSERT INTO custom_record_types (type_name, description, validation_pattern, is_
 
 -- Initial nameservers data
 INSERT INTO nameservers (hostname, priority, is_active) VALUES
-('dns1.atmyip.com', 1, 1),
-('dns2.atmyip.com', 2, 1);
+('dns1.example.com', 1, 1),
+('dns2.example.com', 2, 1);
 
 -- =============================================================================
 -- SETUP COMPLETE
