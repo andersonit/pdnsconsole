@@ -53,12 +53,10 @@ try {
     $error = 'Error loading zone: ' . $e->getMessage();
 }
 
-// Slave zones are read-only: SOA and zone settings come from the master
-if ($domainInfo && strtoupper((string)($domainInfo['type'] ?? '')) === 'SLAVE') {
-    $_SESSION['error'] = 'This is a slave zone. Its settings are managed on the master server and cannot be changed here.';
-    header('Location: ?page=records&domain_id=' . $domainId);
-    exit;
-}
+// Slave zones get a read-only variant of this page: their settings come
+// from the master server, but the page still provides zone information
+// and deletion of the local copy
+$isSlaveZone = $domainInfo && strtoupper((string)($domainInfo['type'] ?? '')) === 'SLAVE';
 
 // Get all tenants for super admin
 $allTenants = [];
@@ -67,8 +65,12 @@ if ($isSuperAdmin && $domainInfo) {
     $allTenants = $db->fetchAll("SELECT id, name FROM tenants WHERE is_active = 1 ORDER BY name");
 }
 
-// Handle form submission
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && $domainInfo) {
+// Handle form submission (never for slave zones: this handler would
+// rewrite the zone type to NATIVE and corrupt the slave definition)
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && $domainInfo && $isSlaveZone) {
+    $error = 'This is a slave zone. Its settings are managed on the master server and cannot be changed here.';
+}
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && $domainInfo && !$isSlaveZone) {
     if (!verify_csrf_token($_POST['csrf_token'] ?? '')) {
         $error = 'Security token mismatch. Please try again.';
     } else {
@@ -168,7 +170,11 @@ $pageTitle = 'Edit Domain' . ($domainInfo ? ' - ' . $domainInfo['name'] : '');
                     Edit Zone
                 </h2>
                 <?php if ($domainInfo): ?>
-                    <p class="text-muted mb-0">Modify settings for <strong><?php echo htmlspecialchars($domainInfo['name']); ?></strong></p>
+                    <?php if ($isSlaveZone): ?>
+                        <p class="text-muted mb-0">Slave zone hosted on <strong><?php echo htmlspecialchars($domainInfo['master'] ?? ''); ?></strong> — read-only</p>
+                    <?php else: ?>
+                        <p class="text-muted mb-0">Modify settings for <strong><?php echo htmlspecialchars($domainInfo['name']); ?></strong></p>
+                    <?php endif; ?>
                 <?php endif; ?>
             </div>
 
@@ -205,6 +211,17 @@ $pageTitle = 'Edit Domain' . ($domainInfo ? ' - ' . $domainInfo['name'] : '');
                         </h5>
                     </div>
                     <div class="card-body">
+                        <?php if ($isSlaveZone): ?>
+                            <div class="alert alert-info alert-static">
+                                <i class="bi bi-cloud-download me-2"></i>
+                                <strong>Slave Zone — Read-Only.</strong>
+                                This zone is hosted on the external master server
+                                <code><?php echo htmlspecialchars($domainInfo['master'] ?? ''); ?></code>
+                                and pulled in by zone transfer. Its settings and records are managed
+                                on the master and cannot be changed here. You can delete the local
+                                copy below — that does not affect the master.
+                            </div>
+                        <?php endif; ?>
                         <form method="POST">
                             <input type="hidden" name="csrf_token" value="<?php echo csrf_token(); ?>">
                             <div class="row">
@@ -222,16 +239,16 @@ $pageTitle = 'Edit Domain' . ($domainInfo ? ' - ' . $domainInfo['name'] : '');
 
                             <div class="mb-3">
                                 <label for="account" class="form-label">Account</label>
-                                <input type="text" class="form-control" id="account" name="account" 
+                                <input type="text" class="form-control" id="account" name="account"
                                        value="<?php echo htmlspecialchars($domainInfo['account'] ?? ''); ?>"
-                                       placeholder="Optional account identifier">
+                                       placeholder="Optional account identifier" <?php echo $isSlaveZone ? 'readonly' : ''; ?>>
                                 <div class="form-text">Used for organizing domains (optional)</div>
                             </div>
 
                             <?php if ($isSuperAdmin && !empty($allTenants)): ?>
                                 <div class="mb-3">
                                     <label for="tenant_id" class="form-label">Assigned Tenant</label>
-                                    <select class="form-select" id="tenant_id" name="tenant_id">
+                                    <select class="form-select" id="tenant_id" name="tenant_id" <?php echo $isSlaveZone ? 'disabled' : ''; ?>>
                                         <option value="">Unassigned</option>
                                         <?php foreach ($allTenants as $tenant): ?>
                                             <option value="<?php echo $tenant['id']; ?>" 
@@ -250,15 +267,17 @@ $pageTitle = 'Edit Domain' . ($domainInfo ? ' - ' . $domainInfo['name'] : '');
                                     Back to Zones
                                 </a>
                                 <div>
-                                    <a href="?page=records&domain_id=<?php echo $domainInfo['id']; ?>" 
+                                    <a href="?page=records&domain_id=<?php echo $domainInfo['id']; ?>"
                                        class="btn btn-outline-primary me-2">
                                         <i class="bi bi-list-ul me-1"></i>
                                         Manage Records
                                     </a>
+                                    <?php if (!$isSlaveZone): ?>
                                     <button type="submit" class="btn btn-primary">
                                         <i class="bi bi-check-circle me-1"></i>
                                         Update Domain
                                     </button>
+                                    <?php endif; ?>
                                 </div>
                             </div>
                         </form>
@@ -286,7 +305,19 @@ $pageTitle = 'Edit Domain' . ($domainInfo ? ' - ' . $domainInfo['name'] : '');
                                             <?php echo htmlspecialchars($domainInfo['type']); ?>
                                         </span>
                                     </dd>
-                                    
+
+                                    <?php if ($isSlaveZone): ?>
+                                        <dt class="col-sm-4">Master:</dt>
+                                        <dd class="col-sm-8">
+                                            <code><?php echo htmlspecialchars($domainInfo['master'] ?? ''); ?></code>
+                                        </dd>
+
+                                        <dt class="col-sm-4">Last Check:</dt>
+                                        <dd class="col-sm-8">
+                                            <?php echo !empty($domainInfo['last_check']) ? htmlspecialchars(date('M j, Y H:i:s', (int)$domainInfo['last_check'])) : 'Never'; ?>
+                                        </dd>
+                                    <?php endif; ?>
+
                                     <?php if ($domainInfo['tenant_name']): ?>
                                         <dt class="col-sm-4">Tenant:</dt>
                                         <dd class="col-sm-8">
@@ -310,16 +341,18 @@ $pageTitle = 'Edit Domain' . ($domainInfo ? ' - ' . $domainInfo['name'] : '');
                             </div>
                             <div class="card-body">
                                 <div class="d-grid gap-2">
-                                    <a href="?page=records&domain_id=<?php echo $domainInfo['id']; ?>" 
+                                    <a href="?page=records&domain_id=<?php echo $domainInfo['id']; ?>"
                                        class="btn btn-outline-primary btn-sm">
                                         <i class="bi bi-list-ul me-1"></i>
                                         Manage DNS Records
                                     </a>
-                                    <a href="?page=records&domain_id=<?php echo $domainInfo['id']; ?>&action=add" 
+                                    <?php if (!$isSlaveZone): ?>
+                                    <a href="?page=records&domain_id=<?php echo $domainInfo['id']; ?>&action=add"
                                        class="btn btn-outline-success btn-sm">
                                         <i class="bi bi-plus-circle me-1"></i>
                                         Add New Record
                                     </a>
+                                    <?php endif; ?>
                                     <?php if ($isSuperAdmin): ?>
                     <button type="button" class="btn btn-outline-danger btn-sm" 
                         onclick="openZoneDeleteModal(<?php echo $domainInfo['id']; ?>, '<?php echo htmlspecialchars($domainInfo['name'], ENT_QUOTES); ?>')">
@@ -350,6 +383,14 @@ $pageTitle = 'Edit Domain' . ($domainInfo ? ' - ' . $domainInfo['name'] : '');
             </div>
             <div class="modal-body">
                 <p>Are you absolutely sure you want to delete the zone <strong id="deleteDomainName"></strong>?</p>
+                <?php if ($isSlaveZone): ?>
+                <div class="alert alert-info alert-static small">
+                    <i class="bi bi-cloud-download me-2"></i>
+                    <strong>Slave zone:</strong> only the local copy is removed. The zone on the
+                    master server (<code><?php echo htmlspecialchars($domainInfo['master'] ?? ''); ?></code>)
+                    is not affected, and the slave zone can be re-added at any time.
+                </div>
+                <?php endif; ?>
                 <div class="alert alert-warning mb-3">
                     <i class="bi bi-exclamation-triangle me-2"></i>
                     <strong>Irreversible operation.</strong> This will permanently remove:

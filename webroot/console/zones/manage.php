@@ -561,12 +561,12 @@ include_once $_SERVER['DOCUMENT_ROOT'] . '/includes/pagination.php';
                                                 <i class="bi bi-arrow-repeat"></i>
                                                 DDNS
                                             </a>
+                                            <?php endif; ?>
                                             <a href="?page=zone_edit&id=<?php echo $domainRow['id']; ?>"
                                                class="btn btn-outline-warning" title="Edit Zone">
                                                 <i class="bi bi-pencil"></i>
                                                 Edit
                                             </a>
-                                            <?php endif; ?>
                                         </div>
                                     </td>
                                 </tr>
