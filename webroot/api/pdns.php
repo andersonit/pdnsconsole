@@ -36,6 +36,22 @@ if (!isset($_SESSION['user_id'])) {
 $action = $_POST['action'] ?? '';
 $response = ['success' => false];
 
+// Bump the zone's SOA serial after a DNSSEC key change, so secondary
+// servers (which transfer on serial changes) pick up the new key set.
+// A failure here must not fail the key operation itself.
+$bumpSerialAfterKeyChange = function ($zoneName) {
+    try {
+        $db = Database::getInstance();
+        $dRow = $db->fetch("SELECT id FROM domains WHERE name = ? OR name = ?", [rtrim($zoneName, '.'), rtrim($zoneName, '.') . '.']);
+        if ($dRow) {
+            require_once __DIR__ . '/../classes/Records.php';
+            (new Records())->updateDomainSerial((int)$dRow['id']);
+        }
+    } catch (Exception $e) {
+        error_log('SOA serial bump after DNSSEC change failed for ' . $zoneName . ': ' . $e->getMessage());
+    }
+};
+
 try {
     $client = null;
     // For test_connection, allow overriding connection params from POST (unsaved form values)
@@ -120,6 +136,7 @@ try {
             $audit->logDNSSECEnabled($userId, null, ['zone' => $used ?: $zone]);
             $response['success'] = true;
             $response['zone'] = $used ?: $zone;
+            $bumpSerialAfterKeyChange($used ?: $zone);
             break; }
 
         case 'disable_dnssec': {
@@ -136,6 +153,7 @@ try {
             $audit->logDNSSECDisabled($userId, null, ['zone' => $used ?: $zone]);
             $response['success'] = true;
             $response['zone'] = $used ?: $zone;
+            $bumpSerialAfterKeyChange($used ?: $zone);
             break; }
 
         case 'list_keys':
@@ -196,6 +214,7 @@ try {
             }
             $response['success'] = true;
             $response['key'] = $newKey;
+            $bumpSerialAfterKeyChange($zone);
             break;
 
         case 'toggle_key':
@@ -206,6 +225,7 @@ try {
             $client->setKeyActive($zone, $keyId, $active);
             $response['success'] = true;
             $audit->logAction($userId, $active ? 'DNSSEC_KEY_ACTIVATE' : 'DNSSEC_KEY_DEACTIVATE', 'cryptokeys', $keyId, null, ['id'=>$keyId,'active'=>$active], null, ['zone'=>$zone, 'manual'=>true]);
+            $bumpSerialAfterKeyChange($zone);
             break;
 
         case 'delete_key':
@@ -215,6 +235,7 @@ try {
             $client->deleteKey($zone, $keyId);
             $response['success'] = true;
             $audit->logAction($userId, 'DNSSEC_KEY_DELETE', 'cryptokeys', $keyId, null, ['id'=>$keyId], null, ['zone'=>$zone, 'manual'=>true]);
+            $bumpSerialAfterKeyChange($zone);
             break;
 
         case 'rectify_zone':

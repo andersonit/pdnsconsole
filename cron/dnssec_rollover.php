@@ -55,6 +55,14 @@ function warn($msg){ fwrite(STDERR, "[WARN] $msg\n"); }
 require_once __DIR__ . '/../webroot/includes/bootstrap.php';
 require_once __DIR__ . '/../webroot/classes/PdnsApiClient.php';
 require_once __DIR__ . '/../webroot/classes/AuditLog.php';
+require_once __DIR__ . '/../webroot/classes/Records.php';
+
+// Bump the zone's SOA serial after key changes so secondaries pick up
+// the new key set. Never let a bump failure abort the rollover run.
+function bumpSerial($domainId){
+    try { (new Records())->updateDomainSerial((int)$domainId); }
+    catch (Exception $e) { warn('SOA serial bump failed for domain ' . $domainId . ': ' . $e->getMessage()); }
+}
 
 $db = Database::getInstance();
 $audit = new AuditLog();
@@ -122,6 +130,7 @@ function initiateRollover($domain, $existingKeys, $parseKey, $client, $setMeta, 
     try { $client->createKey($domain['name'] . '.', $payload); } catch (Exception $e) { warn("Create key failed for {$domain['name']}: " . $e->getMessage()); return false; }
     $setMeta($domain['id'], 'PDNSCONSOLE-ROLLSTART', $now->format('Y-m-d H:i:s'));
     $audit->logAction(null, 'DNSSEC_KEY_ROLLOVER_START', 'domains', $domain['id'], null, null, null, [ 'domain' => $domain['name'], 'algorithm' => $algo, 'keytype' => $keytype ]);
+    bumpSerial($domain['id']);
     v("Initiated rollover for {$domain['name']} (algo=$algo keytype=$keytype)");
     return true;
 }
@@ -154,6 +163,7 @@ function completeRollover($domain, $existingKeys, $parseKey, $client, $delMeta, 
             }
         }
         $audit->logAction(null, 'DNSSEC_KEY_ROLLOVER_COMPLETE', 'domains', $domain['id'], null, null, null, [ 'domain' => $domain['name'], 'deactivated_keys' => $removed ]);
+        if (!empty($removed)) { bumpSerial($domain['id']); }
     }
     v("Completed rollover for {$domain['name']} (deactivated " . count($removed) . ' old keys)');
     return true;
@@ -178,6 +188,7 @@ function cleanupDeactivatedKeys($domain, $parseKey, $client, $getMeta, $delMeta,
             }
         }
     }
+    if ($deleted > 0) { bumpSerial($domain['id']); }
     return $deleted;
 }
 
