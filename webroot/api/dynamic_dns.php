@@ -77,13 +77,17 @@ if ($token === '') {
 
 try {
     // Look up token
-    $row = $db->fetch("SELECT t.*, r.type, r.name, r.content AS current_content, d.name AS domain_name
+    $row = $db->fetch("SELECT t.*, r.type, r.name, r.content AS current_content, d.name AS domain_name, d.type AS domain_type
                        FROM dynamic_dns_tokens t
                        JOIN records r ON r.id = t.record_id
                        JOIN domains d ON d.id = t.domain_id
                        WHERE t.token = ?", [$token]);
     if (!$row || intval($row['is_active']) !== 1) {
         ddns_resp(403, ['success' => false, 'error' => 'Invalid or inactive token'], $wantsPlain);
+    }
+    // Slave zones are read-only: records are managed on the master server
+    if (strtoupper((string)($row['domain_type'] ?? '')) === 'SLAVE') {
+        ddns_resp(403, ['success' => false, 'error' => 'Zone is a slave zone and cannot be updated'], $wantsPlain);
     }
     // Expiry check
     if (!empty($row['expires_at'])) {

@@ -53,6 +53,13 @@ try {
     $error = 'Error loading zone: ' . $e->getMessage();
 }
 
+// Slave zones are read-only: SOA and zone settings come from the master
+if ($domainInfo && strtoupper((string)($domainInfo['type'] ?? '')) === 'SLAVE') {
+    $_SESSION['error'] = 'This is a slave zone. Its settings are managed on the master server and cannot be changed here.';
+    header('Location: ?page=records&domain_id=' . $domainId);
+    exit;
+}
+
 // Get all tenants for super admin
 $allTenants = [];
 if ($isSuperAdmin && $domainInfo) {

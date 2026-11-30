@@ -29,6 +29,11 @@ try {
     if (!$domainInfo) { $error = 'Zone not found or access denied.'; }
 } catch (Exception $e) { $error = 'Error loading zone: ' . $e->getMessage(); }
 
+// Slave zones are read-only: their records cannot be updated dynamically
+if ($domainInfo && strtoupper((string)($domainInfo['type'] ?? '')) === 'SLAVE') {
+    $error = 'Dynamic DNS is not available for slave zones. This zone is a read-only copy of an externally hosted zone.';
+}
+
 // Handle actions
 if (!$error && $_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!verify_csrf_token($_POST['csrf_token'] ?? '')) {

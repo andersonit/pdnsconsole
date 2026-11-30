@@ -342,8 +342,9 @@ try {
             $db = Database::getInstance();
             // Find domain id from provided zone variants
             $base = rtrim($zone, '.');
-            $row = $db->fetch("SELECT id FROM domains WHERE name = ? OR name = ?", [$base, $base.'.']);
+            $row = $db->fetch("SELECT id, type FROM domains WHERE name = ? OR name = ?", [$base, $base.'.']);
             if (!$row) { throw new Exception('Zone not found locally'); }
+            if (strtoupper((string)$row['type']) === 'SLAVE') { throw new Exception('Slave zones are read-only; fix TXT quoting on the master server'); }
             $domainId = (int)$row['id'];
             $rows = $db->fetchAll("SELECT id, content FROM records WHERE domain_id = ? AND type = 'TXT'", [$domainId]);
             $updated = 0;

@@ -164,7 +164,7 @@ try {
                     $orderExpr .= ', d.name ASC'; // stable secondary sort
                 }
                 $domains = $db->fetchAll(
-                    "SELECT DISTINCT d.id, d.name, d.type, d.account, t.name as tenant_name, 
+                    "SELECT DISTINCT d.id, d.name, d.type, d.master, d.account, t.name as tenant_name,
                             COALESCE(dm.content, 'forward') as zone_type,
                             (SELECT COUNT(*) FROM records r WHERE r.domain_id = d.id) as record_count,
                             dt.created_at as domain_created,
@@ -244,6 +244,10 @@ include_once $_SERVER['DOCUMENT_ROOT'] . '/includes/pagination.php';
                         <a href="?page=zone_add" class="btn btn-primary">
                             <i class="bi bi-plus-circle me-1"></i>
                             Add Zone
+                        </a>
+                        <a href="?page=zone_slave_add" class="btn btn-outline-primary">
+                            <i class="bi bi-cloud-download me-1"></i>
+                            Add Slave Zone
                         </a>
                         <a href="?page=zone_bulk_add" class="btn btn-outline-primary">
                             <i class="bi bi-layers me-1"></i>
@@ -465,14 +469,24 @@ include_once $_SERVER['DOCUMENT_ROOT'] . '/includes/pagination.php';
                                         <?php endif; ?>
                                     </td>
                                     <td>
-                                        <?php 
+                                        <?php
                                         $zoneType = $domainRow['zone_type'] ?? 'forward';
                                         $badgeClass = $zoneType === 'reverse' ? 'bg-warning' : 'bg-info';
                                         $zoneTypeLabel = ucfirst($zoneType);
+                                        $isSlaveRow = strtoupper((string)($domainRow['type'] ?? '')) === 'SLAVE';
                                         ?>
                                         <span class="badge <?php echo $badgeClass; ?>">
                                             <?php echo $zoneTypeLabel; ?>
                                         </span>
+                                        <?php if ($isSlaveRow): ?>
+                                            <span class="badge bg-dark">
+                                                <i class="bi bi-cloud-download me-1"></i>Slave
+                                            </span>
+                                            <?php if (!empty($domainRow['master'])): ?>
+                                                <br>
+                                                <small class="text-muted">Master: <?php echo htmlspecialchars($domainRow['master']); ?></small>
+                                            <?php endif; ?>
+                                        <?php endif; ?>
                                     </td>
                                     <td>
                                         <span class="badge bg-secondary">
@@ -531,26 +545,28 @@ include_once $_SERVER['DOCUMENT_ROOT'] . '/includes/pagination.php';
                                     </td>
                                                                         <td class="text-end">
                                         <div class="btn-group btn-group-sm">
-                                                                      <a href="?page=records&domain_id=<?php echo $domainRow['id']; ?>" 
+                                                                      <a href="?page=records&domain_id=<?php echo $domainRow['id']; ?>"
                                                                           class="btn btn-outline-dark records-btn" title="Manage Records">
                                                 <i class="bi bi-list-ul"></i>
                                                 Records
                                             </a>
-                                            <a href="?page=zone_dnssec&domain_id=<?php echo $domainRow['id']; ?>" 
+                                            <?php if (empty($isSlaveRow)): ?>
+                                            <a href="?page=zone_dnssec&domain_id=<?php echo $domainRow['id']; ?>"
                                                class="btn btn-outline-success" title="Manage DNSSEC">
                                                 <i class="bi bi-shield-lock"></i>
                                                 DNSSEC
                                             </a>
-                                            <a href="?page=zone_ddns&domain_id=<?php echo $domainRow['id']; ?>" 
+                                            <a href="?page=zone_ddns&domain_id=<?php echo $domainRow['id']; ?>"
                                                class="btn btn-outline-info" title="Manage Dynamic DNS">
                                                 <i class="bi bi-arrow-repeat"></i>
                                                 DDNS
                                             </a>
-                                            <a href="?page=zone_edit&id=<?php echo $domainRow['id']; ?>" 
+                                            <a href="?page=zone_edit&id=<?php echo $domainRow['id']; ?>"
                                                class="btn btn-outline-warning" title="Edit Zone">
                                                 <i class="bi bi-pencil"></i>
                                                 Edit
                                             </a>
+                                            <?php endif; ?>
                                         </div>
                                     </td>
                                 </tr>

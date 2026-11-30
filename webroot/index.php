@@ -245,6 +245,7 @@ $pageRoutes = [
     'zone_manage' => 'console/zones/manage.php',
     'zones' => 'console/zones/list.php',
     'zone_add' => 'console/zones/add.php',
+    'zone_slave_add' => 'console/zones/add_slave.php',
     'zone_bulk_add' => 'console/zones/add_bulk.php', 
     'zone_edit' => 'console/zones/edit.php',
     'zone_delete' => 'console/zones/delete.php',
