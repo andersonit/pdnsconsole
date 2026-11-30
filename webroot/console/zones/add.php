@@ -396,19 +396,27 @@ $pageTitle = 'Add DNS Zone';
                     </div>
                     <div class="card-body">
                         <?php
+                        // Display the same values the DNS Settings page manages and zone
+                        // creation actually uses: nameservers come from the nameservers
+                        // table, the SOA contact from global settings. (Previously this
+                        // panel read unused global_settings keys and fell back to
+                        // hardcoded hostnames, so it showed the wrong values on any
+                        // install that had not saved those keys.)
                         $settings = new Settings();
-                        $primaryNS = $settings->get('primary_nameserver', 'dns1.atmyip.com');
-                        $secondaryNS = $settings->get('secondary_nameserver', 'dns2.atmyip.com');
-                        $soaContact = $settings->get('soa_contact', 'admin.atmyip.com');
+                        $nsModel = new Nameserver();
+                        $activeNameservers = $nsModel->getActiveNameservers();
+                        $primaryNS = $activeNameservers[0]['hostname'] ?? '';
+                        $secondaryNS = $activeNameservers[1]['hostname'] ?? '';
+                        $soaContact = $settings->get('soa_contact', 'admin.example.com');
                         ?>
                         <div class="row">
                             <div class="col-md-4">
                                 <strong>Primary Nameserver:</strong><br>
-                                <code><?php echo htmlspecialchars($primaryNS); ?></code>
+                                <code><?php echo htmlspecialchars($primaryNS !== '' ? $primaryNS : 'Not configured'); ?></code>
                             </div>
                             <div class="col-md-4">
                                 <strong>Secondary Nameserver:</strong><br>
-                                <code><?php echo htmlspecialchars($secondaryNS); ?></code>
+                                <code><?php echo htmlspecialchars($secondaryNS !== '' ? $secondaryNS : 'None'); ?></code>
                             </div>
                             <div class="col-md-4">
                                 <strong>SOA Contact:</strong><br>

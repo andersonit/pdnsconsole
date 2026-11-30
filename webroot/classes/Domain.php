@@ -600,7 +600,7 @@ class Domain {
         }
         
         $primaryNS = $nameservers[0]['hostname'];
-        $soaContact = $this->settings->get('soa_contact', 'admin.atmyip.com');
+        $soaContact = $this->settings->get('soa_contact', 'admin.example.com');
         
         // Check for tenant-specific SOA contact override
         if ($tenantId) {
