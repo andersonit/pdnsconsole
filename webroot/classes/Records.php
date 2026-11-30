@@ -255,6 +255,17 @@ class Records {
     }
     
     /**
+     * Slave zones are read-only: their records belong to the external
+     * master and any local change would be overwritten by the next
+     * zone transfer. All record write paths call this first.
+     */
+    private function assertZoneWritable($domainId) {
+        if ($this->domain->isSlaveDomain($domainId)) {
+            throw new Exception('This is a slave zone. Its records are managed on the master server and cannot be changed here.');
+        }
+    }
+
+    /**
      * Create a new DNS record
      */
     public function createRecord($domainId, $name, $type, $content, $ttl = 3600, $prio = 0, $tenantId = null) {
@@ -263,7 +274,8 @@ class Records {
         if (!$domain) {
             throw new Exception('Domain not found or access denied');
         }
-        
+
+        $this->assertZoneWritable($domainId);
         // Validate record type
         if (!isset($this->recordTypes[$type])) {
             throw new Exception('Invalid record type: ' . $type);
@@ -349,7 +361,9 @@ class Records {
         if (!$record) {
             throw new Exception('Record not found or access denied');
         }
-        
+
+        $this->assertZoneWritable($record['domain_id']);
+
         // Don't allow changing SOA or NS records for the domain root
         if (in_array($record['type'], ['SOA', 'NS']) && $record['name'] === $record['domain_name']) {
             throw new Exception('Cannot modify primary SOA or NS records');
@@ -636,7 +650,9 @@ class Records {
         if (!$record) {
             throw new Exception('Record not found or access denied');
         }
-        
+
+        $this->assertZoneWritable($record['domain_id']);
+
         // Don't allow deleting SOA or primary NS records
         if (in_array($record['type'], ['SOA', 'NS']) && $record['name'] === $record['domain_name']) {
             throw new Exception('Cannot delete primary SOA or NS records');
@@ -723,6 +739,11 @@ class Records {
      * Update domain serial number in SOA record
      */
     public function updateDomainSerial($domainId) {
+        // Slave zones take their serial from the master; never bump locally
+        if ($this->domain->isSlaveDomain($domainId)) {
+            return;
+        }
+
         // Get current SOA record
         $soa = $this->db->fetch(
             "SELECT id, content FROM records WHERE domain_id = ? AND type = 'SOA'",

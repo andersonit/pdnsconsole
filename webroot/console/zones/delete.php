@@ -95,6 +95,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['domain_id'])) {
             );
             
             $success = "Domain '{$domainInfo['name']}' has been successfully deleted.";
+            if (strtoupper((string)($domainInfo['type'] ?? '')) === 'SLAVE') {
+                $success .= " Only the local slave copy was removed; the zone on the master server was not affected.";
+            }
         } else {
             throw new Exception('Failed to delete domain.');
         }

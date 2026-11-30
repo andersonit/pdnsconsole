@@ -227,6 +227,12 @@ class Nameserver {
      * Update NS records for a specific domain
      */
     public function updateDomainNSRecords($domainId, $domainName, $nameservers = null) {
+        // Slave zones take their NS records from the master; never rewrite them
+        $domainRow = $this->db->fetch("SELECT type FROM domains WHERE id = ?", [$domainId]);
+        if ($domainRow && strtoupper((string)$domainRow['type']) === 'SLAVE') {
+            return;
+        }
+
         if ($nameservers === null) {
             $nameservers = $this->getActiveNameservers();
         }

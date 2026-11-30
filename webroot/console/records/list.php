@@ -29,6 +29,65 @@ if (empty($domainId)) {
     exit;
 }
 
+// Slave zones are read-only: block record write actions and handle
+// "Request Transfer Now" posts before anything else runs
+if ($domain->isSlaveDomain($domainId)) {
+    $requestedAction = $_GET['action'] ?? '';
+    if (in_array($requestedAction, ['add', 'edit', 'delete', 'bulk', 'add_bulk'], true)) {
+        $_SESSION['error'] = 'This is a slave zone. Its records are managed on the master server and cannot be changed here.';
+        header('Location: ?page=records&domain_id=' . $domainId);
+        exit;
+    }
+
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['slave_action'] ?? '') === 'transfer') {
+        if (!verify_csrf_token($_POST['csrf_token'] ?? '')) {
+            $_SESSION['error'] = 'Security token mismatch. Transfer request aborted.';
+            header('Location: ?page=records&domain_id=' . $domainId);
+            exit;
+        }
+
+        // Access check: super admins, or users whose tenants include this zone
+        $transferAllowed = $isSuperAdmin;
+        if (!$transferAllowed) {
+            $tenantData = $user->getUserTenants($currentUser['id']);
+            $tenantIds = [];
+            foreach ($tenantData as $t) {
+                if (isset($t['tenant_id'])) { $tenantIds[] = (int)$t['tenant_id']; }
+                if (isset($t['id'])) { $tenantIds[] = (int)$t['id']; }
+            }
+            $tenantIds = array_unique(array_filter($tenantIds));
+            if (!empty($tenantIds)) {
+                $chk = Database::getInstance()->fetch(
+                    "SELECT 1 AS ok FROM domain_tenants WHERE domain_id = ? AND tenant_id IN (" . implode(',', $tenantIds) . ")",
+                    [$domainId]
+                );
+                $transferAllowed = !empty($chk);
+            }
+        }
+
+        if (!$transferAllowed) {
+            $_SESSION['error'] = 'Access denied.';
+            header('Location: ?page=records&domain_id=' . $domainId);
+            exit;
+        }
+
+        try {
+            $transferDomain = $domain->getDomainById($domainId);
+            if (!$transferDomain) {
+                throw new Exception('Zone not found');
+            }
+            require_once __DIR__ . '/../../classes/PdnsApiClient.php';
+            $client = new PdnsApiClient();
+            $client->axfrRetrieve($transferDomain['name']);
+            $_SESSION['success'] = 'Zone transfer requested from master ' . ($transferDomain['master'] ?? '') . '. Records will update once the transfer completes — reload in a few seconds.';
+        } catch (Exception $e) {
+            $_SESSION['error'] = 'Transfer request failed: ' . $e->getMessage();
+        }
+        header('Location: ?page=records&domain_id=' . $domainId);
+        exit;
+    }
+}
+
 // Handle actions (add, edit, delete, bulk)
 $action = $_GET['action'] ?? '';
 if (!empty($action)) {
@@ -213,6 +272,26 @@ function buildPaginationUrl($domainId, $pageNum, $search, $typeFilter, $sortBy, 
 // Get zone type from domain info
 $zoneType = $domainInfo['zone_type'] ?? 'forward';
 
+// Slave zone display state (read-only copy of an externally hosted zone)
+$isSlaveZone = $domainInfo && strtoupper((string)($domainInfo['type'] ?? '')) === 'SLAVE';
+$slaveSerial = null;
+$slaveLastCheck = null;
+if ($isSlaveZone) {
+    $slaveLastCheck = $domainInfo['last_check'] ?? null;
+    try {
+        $soaRow = Database::getInstance()->fetch(
+            "SELECT content FROM records WHERE domain_id = ? AND type = 'SOA'",
+            [$domainId]
+        );
+        if ($soaRow) {
+            $soaParts = explode(' ', (string)$soaRow['content']);
+            if (count($soaParts) >= 3) {
+                $slaveSerial = $soaParts[2];
+            }
+        }
+    } catch (Exception $eSoa) { /* serial display is best-effort */ }
+}
+
 // Get supported record types for filter (filtered by zone type)
 $supportedTypes = $records->getSupportedRecordTypes($zoneType);
 
@@ -300,6 +379,33 @@ if (class_exists('LicenseManager')) {
         <?php endif; ?>
     <?php endif; ?>
 
+    <?php if ($isSlaveZone): ?>
+        <div class="alert alert-info alert-static d-flex flex-wrap align-items-center gap-3">
+            <div class="d-flex align-items-start">
+                <i class="bi bi-cloud-download fs-4 me-3"></i>
+                <div>
+                    <strong>Slave Zone — Read-Only</strong><br>
+                    This zone is hosted on the external master server
+                    <code><?php echo htmlspecialchars($domainInfo['master'] ?? ''); ?></code>
+                    and pulled in by zone transfer (AXFR). Records can be viewed but not
+                    added, edited, or deleted here — make changes on the master server.
+                    <div class="small mt-1">
+                        Current serial: <strong><?php echo $slaveSerial !== null ? htmlspecialchars($slaveSerial) : '— (not transferred yet)'; ?></strong>
+                        &nbsp;·&nbsp;
+                        Last check: <strong><?php echo $slaveLastCheck ? htmlspecialchars(date('M j, Y H:i:s', (int)$slaveLastCheck)) : 'never'; ?></strong>
+                    </div>
+                </div>
+            </div>
+            <form method="POST" class="ms-auto">
+                <input type="hidden" name="csrf_token" value="<?php echo csrf_token(); ?>">
+                <input type="hidden" name="slave_action" value="transfer">
+                <button type="submit" class="btn btn-primary btn-sm">
+                    <i class="bi bi-arrow-repeat me-1"></i> Request Transfer Now
+                </button>
+            </form>
+        </div>
+    <?php endif; ?>
+
     <?php if ($domainInfo): ?>
         <!-- Record Statistics -->
         <?php if (!empty($recordStats)): ?>
@@ -310,12 +416,12 @@ if (class_exists('LicenseManager')) {
                             <h6 class="card-title d-flex align-items-center flex-wrap gap-2">
                                 <span><i class="bi bi-bar-chart me-2"></i>Record Statistics</span>
                                 <?php if ($dnssecEnabled !== null): ?>
-                                    <a href="?page=zone_dnssec&domain_id=<?php echo $domainId; ?>" class="text-decoration-none" data-bs-toggle="tooltip" data-bs-title="Manage DNSSEC for this zone">
+                                    <?php if (!$isSlaveZone): ?><a href="?page=zone_dnssec&domain_id=<?php echo $domainId; ?>" class="text-decoration-none" data-bs-toggle="tooltip" data-bs-title="Manage DNSSEC for this zone"><?php endif; ?>
                                         <span class="badge <?php echo $dnssecEnabled ? 'bg-success' : 'bg-secondary'; ?>">
                                             <i class="bi <?php echo $dnssecEnabled ? 'bi-shield-check' : 'bi-shield-x'; ?> me-1"></i>
                                             <?php echo $dnssecEnabled ? 'DNSSEC Enabled' : 'DNSSEC Disabled'; ?>
                                         </span>
-                                    </a>
+                                    <?php if (!$isSlaveZone): ?></a><?php endif; ?>
                                 <?php endif; ?>
                             </h6>
                             <div class="row">
@@ -379,22 +485,26 @@ if (class_exists('LicenseManager')) {
                             DNS Records
                             <?php if ($totalRecords > 0): ?><span class="badge bg-secondary ms-2"><?php echo $totalRecords; ?></span><?php endif; ?>
                             <!-- Moved DNSSEC and DDNS to the left of header after title -->
+                            <?php if (!$isSlaveZone): ?>
                             <a href="?page=zone_dnssec&domain_id=<?php echo $domainId; ?>" class="btn btn-outline-success btn-sm ms-2" data-bs-toggle="tooltip" data-bs-placement="top" title="Manage DNSSEC for this zone">
                                 <i class="bi bi-shield-lock me-1"></i> DNSSEC
                             </a>
                             <a href="?page=zone_ddns&domain_id=<?php echo $domainId; ?>" class="btn btn-outline-info btn-sm" data-bs-toggle="tooltip" data-bs-placement="top" title="Configure Dynamic DNS">
                                 <i class="bi bi-arrow-repeat me-1"></i> DDNS
                             </a>
+                            <?php endif; ?>
                         </h5>
                         <?php if ($totalRecords > 0): ?><small class="text-muted mb-0"><?php echo formatCountRange($offset + 1, min($offset + $limit, $totalRecords), $totalRecords, 'records'); ?></small><?php endif; ?>
                     </div>
                     <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <?php if (!$isSlaveZone): ?>
                         <a href="?page=records&domain_id=<?php echo $domainId; ?>&action=add" class="btn btn-primary btn-sm" data-bs-toggle="tooltip" data-bs-placement="top" title="Add a new DNS record">
                             <i class="bi bi-plus-circle me-1"></i> Add New Record
                         </a>
                         <a href="?page=records&domain_id=<?php echo $domainId; ?>&action=bulk" class="btn btn-outline-success btn-sm" data-bs-toggle="tooltip" data-bs-placement="top" title="Add multiple records at once">
                             <i class="bi bi-plus-square me-1"></i> Add Bulk
                         </a>
+                        <?php endif; ?>
                         <a href="?page=records&domain_id=<?php echo $domainId; ?>&action=export" class="btn btn-outline-secondary btn-sm" data-bs-toggle="tooltip" data-bs-placement="top" title="Export records to CSV">
                             <i class="bi bi-download me-1"></i> Export
                         </a>
@@ -432,15 +542,19 @@ if (class_exists('LicenseManager')) {
                     <p class="text-muted mb-4">
                         <?php if (!empty($search) || !empty($typeFilter)): ?>
                             No records match your search criteria.
+                        <?php elseif ($isSlaveZone): ?>
+                            This slave zone has not completed its first transfer yet. Use "Request Transfer Now" above once the master is reachable.
                         <?php else: ?>
                             This domain doesn't have any DNS records yet.
                         <?php endif; ?>
                     </p>
+                    <?php if (!$isSlaveZone): ?>
                     <a href="?page=records&domain_id=<?php echo $domainId; ?>&action=add"
                         class="btn btn-primary">
                         <i class="bi bi-plus-circle me-1"></i>
                         Add First Record
                     </a>
+                    <?php endif; ?>
                 </div>
             <?php else: ?>
                 <div class="table-responsive">
@@ -525,7 +639,9 @@ if (class_exists('LicenseManager')) {
                                         <?php
                                         $ddns = $ddnsMap[$record['id']] ?? null;
                                         $isEligible = in_array(strtoupper($record['type']), ['A','AAAA']);
-                                        if ($ddns && $isEligible) {
+                                        if ($isSlaveZone) {
+                                            echo '<span class="text-muted">—</span>';
+                                        } elseif ($ddns && $isEligible) {
                                             $active = !empty($ddns['active']);
                                             $label = $active ? 'Active' : 'Configured';
                                             $cls = $active ? 'bg-primary text-light' : 'bg-secondary';
@@ -551,8 +667,8 @@ if (class_exists('LicenseManager')) {
                                     </td>
                                     <td>
                                         <div class="btn-group btn-group-sm">
-                                            <?php if ($isSystemRecord): ?>
-                                                <div title="Change in System Settings"
+                                            <?php if ($isSystemRecord || $isSlaveZone): ?>
+                                                <div title="<?php echo $isSlaveZone ? 'Slave zone — read-only' : 'Change in System Settings'; ?>"
                                                     data-bs-toggle="tooltip"
                                                     data-bs-placement="top"
                                                     style="display: inline-block;">

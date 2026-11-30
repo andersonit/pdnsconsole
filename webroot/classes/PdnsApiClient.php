@@ -204,6 +204,15 @@ class PdnsApiClient {
     /**
      * Internal request helper
      */
+    /**
+     * Ask PowerDNS to retrieve a slave zone from its master now
+     * (AXFR). The PowerDNS node answering the API call must have
+     * secondary support enabled for the request to be executed.
+     */
+    public function axfrRetrieve($zoneName) {
+        return $this->request('PUT', "/servers/{$this->serverId}/zones/" . urlencode($zoneName) . "/axfr-retrieve");
+    }
+
     private function request($method, $path, $payload = null) {
         $url = $this->baseUrl . $path;
         $ch = curl_init($url);

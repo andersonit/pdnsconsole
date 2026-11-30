@@ -141,6 +141,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['import_action']) && e
 
                         $domainId = $zoneDomain['id'];
 
+                        // Slave zones are read-only: never import into them
+                        if (!$createdZone && strtoupper((string)($zoneDomain['type'] ?? '')) === 'SLAVE') {
+                            throw new Exception("Zone $zone is a slave zone; its records are managed on the master server");
+                        }
+
                         // Skip SOA/NS for existing zones to avoid override (unless newly created)
                         if (!$createdZone && in_array($type, ['SOA','NS'])) {
                             $importResults['skipped'][] = "Line $lineNo: Skipped $type (system-managed) for existing zone $zone";

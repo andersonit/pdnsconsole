@@ -55,6 +55,13 @@ try {
     $error = 'Error loading domain: ' . $e->getMessage();
 }
 
+// Slave zones are read-only: records are managed on the master server
+if ($domainInfo && strtoupper((string)($domainInfo['type'] ?? '')) === 'SLAVE') {
+    $_SESSION['error'] = 'This is a slave zone. Its records are managed on the master server and cannot be changed here.';
+    header('Location: ?page=records&domain_id=' . $domainId);
+    exit;
+}
+
 // Get record info
 $recordInfo = null;
 if ($domainInfo) {

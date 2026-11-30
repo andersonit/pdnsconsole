@@ -34,6 +34,11 @@ try {
     if (!$domainInfo) { $error = 'Zone not found or access denied.'; }
 } catch (Exception $e) { $error = 'Error loading zone: ' . $e->getMessage(); }
 
+// Slave zones are read-only: signing keys belong to the master server
+if ($domainInfo && strtoupper((string)($domainInfo['type'] ?? '')) === 'SLAVE') {
+    $error = 'DNSSEC for slave zones is managed on the master server. This zone is a read-only copy.';
+}
+
 $apiConfigured = false; $dnssecStatus = null; $keys = []; $dsRecords = []; $keyLifecycle = []; $keyActionLock = [];
 // Default zone name (prefer trailing dot) for actions even if zone fetch fails
 $zoneName = null;

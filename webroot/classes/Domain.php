@@ -36,7 +36,7 @@ class Domain {
         $sortBy = in_array($sortBy, $allowedSorts) ? $sortBy : 'name';
         $sortOrder = in_array(strtoupper($sortOrder), ['ASC', 'DESC']) ? strtoupper($sortOrder) : 'ASC';
         
-        $sql = "SELECT d.id, d.name, d.type, d.zone_type, d.account, 
+        $sql = "SELECT d.id, d.name, d.type, d.zone_type, d.master, d.account, 
                        COUNT(r.id) as record_count,
                        dt.created_at as domain_created,
                        (SELECT COUNT(*) FROM cryptokeys ck WHERE ck.domain_id = d.id AND ck.active = 1) as dnssec_enabled
@@ -57,7 +57,7 @@ class Domain {
             $params[] = $zoneTypeFilter;
         }
         
-        $sql .= " GROUP BY d.id, d.name, d.type, d.zone_type, d.account, dt.created_at
+        $sql .= " GROUP BY d.id, d.name, d.type, d.zone_type, d.master, d.account, dt.created_at
                   ORDER BY {$sortBy} {$sortOrder}";
         
         // Add secondary sorts for consistency
@@ -108,7 +108,7 @@ class Domain {
         $sortBy = in_array($sortBy, $allowedSorts) ? $sortBy : 'name';
         $sortOrder = in_array(strtoupper($sortOrder), ['ASC', 'DESC']) ? strtoupper($sortOrder) : 'ASC';
         
-        $sql = "SELECT d.id, d.name, d.type, d.account, d.zone_type,
+        $sql = "SELECT d.id, d.name, d.type, d.account, d.zone_type, d.master,
                        COUNT(r.id) as record_count,
                        t.name as tenant_name,
                        dt.created_at as domain_created,
@@ -140,7 +140,7 @@ class Domain {
             $sql .= " WHERE " . implode(" AND ", $whereConditions);
         }
         
-        $sql .= " GROUP BY d.id, d.name, d.type, d.account, d.zone_type, t.name, dt.created_at
+        $sql .= " GROUP BY d.id, d.name, d.type, d.account, d.zone_type, d.master, t.name, dt.created_at
                   ORDER BY {$sortBy} {$sortOrder}";
         
         // Add secondary sorts for consistency
@@ -344,6 +344,153 @@ class Domain {
         }
     }
     
+    /**
+     * Whether the given domain is a slave (secondary) zone.
+     * Slave zones are read-only in the console: their records are pulled
+     * from an external master server via AXFR and must not be edited here.
+     */
+    public function isSlaveDomain($domainId) {
+        $row = $this->db->fetch("SELECT type FROM domains WHERE id = ?", [$domainId]);
+        return $row && strtoupper((string)$row['type']) === 'SLAVE';
+    }
+
+    /**
+     * Validate and normalize a comma-separated list of master servers for a
+     * slave zone. Each entry is a host (IP or hostname) with an optional
+     * :port suffix; IPv6 hosts with a port use the [addr]:port form.
+     * Returns the normalized list string for domains.master.
+     */
+    public function normalizeMasterList($masters) {
+        $entries = array_filter(array_map('trim', explode(',', (string)$masters)), function($e) { return $e !== ''; });
+        if (empty($entries)) {
+            throw new Exception('At least one master server is required');
+        }
+        if (count($entries) > 4) {
+            throw new Exception('A maximum of 4 master servers is allowed');
+        }
+
+        $normalized = [];
+        foreach ($entries as $entry) {
+            $host = $entry;
+            $port = null;
+            if (preg_match('/^\[(.+)\](?::(\d+))?$/', $entry, $m)) {
+                // Bracketed IPv6, optional port
+                $host = $m[1];
+                $port = $m[2] ?? null;
+                if (!filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)) {
+                    throw new Exception("Invalid master server: $entry");
+                }
+                $normalized[] = '[' . $host . ']' . ($port !== null ? ':' . $port : '');
+            } else {
+                if (substr_count($entry, ':') === 1) {
+                    [$host, $port] = explode(':', $entry, 2);
+                }
+                $host = rtrim(trim($host), '.');
+                if (!filter_var($host, FILTER_VALIDATE_IP) && !$this->isValidDomainName($host)) {
+                    throw new Exception("Invalid master server: $entry");
+                }
+                if (filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)) {
+                    // Bare IPv6 without a port is fine as-is
+                    $normalized[] = $host;
+                } else {
+                    $normalized[] = strtolower($host) . ($port !== null && $port !== '' ? ':' . $port : '');
+                }
+            }
+            if ($port !== null && $port !== '') {
+                $portNum = intval($port);
+                if ($portNum < 1 || $portNum > 65535) {
+                    throw new Exception("Invalid port in master server: $entry");
+                }
+            }
+        }
+
+        $result = implode(',', $normalized);
+        if (strlen($result) > 128) {
+            throw new Exception('Master server list is too long');
+        }
+        return $result;
+    }
+
+    /**
+     * Create a slave (secondary) zone: a read-only copy of a zone hosted on
+     * an external master DNS server. Only the domains row is created — no
+     * SOA or NS records are generated locally; PowerDNS populates the zone
+     * from the master via AXFR (requires a PowerDNS node with secondary
+     * support enabled against this database).
+     */
+    public function createSlaveDomain($name, $tenantId, $masters) {
+        $this->db->beginTransaction();
+
+        try {
+            // Global license enforcement (free/commercial limits)
+            if (!class_exists('LicenseManager')) {
+                $lmPath = __DIR__ . '/LicenseManager.php';
+                if (file_exists($lmPath)) {
+                    require_once $lmPath;
+                }
+            }
+            if (class_exists('LicenseManager')) {
+                $licenseCheck = LicenseManager::canCreateDomain();
+                if (!$licenseCheck['allowed']) {
+                    throw new Exception($licenseCheck['message'] ?? 'License domain limit reached');
+                }
+            }
+
+            if (!$this->isValidDomainName($name)) {
+                throw new Exception('Invalid domain name format');
+            }
+
+            $masterList = $this->normalizeMasterList($masters);
+
+            // Check if domain already exists
+            $existing = $this->db->fetch("SELECT id FROM domains WHERE name = ?", [$name]);
+            if ($existing) {
+                throw new Exception('Domain already exists');
+            }
+
+            // Check tenant domain limit (if not unlimited)
+            if (!$this->canAddDomain($tenantId)) {
+                throw new Exception('Domain limit exceeded for this tenant');
+            }
+
+            // Create the slave domain row. No SOA/NS records: the zone's
+            // records arrive via AXFR from the master.
+            $this->db->execute(
+                "INSERT INTO domains (name, master, type, zone_type, account) VALUES (?, ?, 'SLAVE', 'forward', ?)",
+                [$name, $masterList, "tenant_$tenantId"]
+            );
+
+            $domainId = $this->db->getConnection()->lastInsertId();
+
+            // Link domain to tenant
+            $this->db->execute(
+                "INSERT INTO domain_tenants (domain_id, tenant_id) VALUES (?, ?)",
+                [$domainId, $tenantId]
+            );
+
+            $this->db->commit();
+
+            // Log domain creation
+            $domainData = [
+                'name' => $name,
+                'type' => 'SLAVE',
+                'zone_type' => 'forward',
+                'master' => $masterList,
+                'tenant_id' => $tenantId
+            ];
+
+            if (isset($_SESSION['user_id'])) {
+                $this->auditLog->logDomainCreated($_SESSION['user_id'], $domainId, $domainData, []);
+            }
+
+            return $domainId;
+
+        } catch (Exception $e) {
+            $this->db->rollback();
+            throw $e;
+        }
+    }
+
     /**
      * Delete domain and all associated records
      */
