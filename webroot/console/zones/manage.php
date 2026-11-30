@@ -463,7 +463,9 @@ include_once $_SERVER['DOCUMENT_ROOT'] . '/includes/pagination.php';
                                                 <?php echo htmlspecialchars($domainRow['name']); ?>
                                             </a>
                                         </strong>
-                                        <?php if ($domainRow['account']): ?>
+                                        <?php // The account column holds the internal tenancy key (tenant_<id>) for console-created zones; only show it when it is a real custom account value
+                                        $showAccount = !empty($domainRow['account']) && !preg_match('/^tenant_\d+$/', (string)$domainRow['account']); ?>
+                                        <?php if ($showAccount): ?>
                                             <br>
                                             <small class="text-muted">Account: <?php echo htmlspecialchars($domainRow['account']); ?></small>
                                         <?php endif; ?>
