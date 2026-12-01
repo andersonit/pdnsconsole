@@ -36,10 +36,6 @@ Current release: **1.261130** (November 30, 2026) — see the [changelog](https:
 - Database-backed sessions (HA/cluster friendly)
 - Licensing: free up to 5 domains; commercial license unlocks unlimited
 
-### Requirements (summary)
-
-PHP 8.0+ (PDO MySQL), MySQL 8.0+ or MariaDB 10.x, Nginx or Apache with SSL, PowerDNS authoritative with the gmysql backend. Full install guide below.
-
 ## 📋 Requirements
 
 - Instructions based on Ubuntu/Debian Distros
