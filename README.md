@@ -1,30 +1,44 @@
 # PDNS Console
 
-A comprehensive web-based administration interface for PowerDNS with MySQL/MariaDB backend, featuring multi-tenant architecture, role-based access control, DNSSEC, Dynamic DNS, and commercial licensing. PDNS Console follows a freemium model with full functionality for up to 5 domains. A reasonably priced commercial license is available at https://pdnsconsole.com.
+**A modern web console for PowerDNS authoritative servers** — multi-tenant, white-label zone and record management with the deepest DNSSEC automation of any open-source PowerDNS UI.
 
-## *UNDER ACTIVE DEVELOPMENT*
-Please visit https://pdnsconsole.com/demo.php to test a fully functional demo.
-Please reach out with any input, feature requests or bugs.
+Free for up to 5 domains with full functionality. A commercial license (one-time purchase) unlocks unlimited domains: [pdnsconsole.com](https://pdnsconsole.com)
 
-### **DOCUMENTATION IN UPDATED - PLEASE REPORT ISSUES**
+**[Try the live demo](https://pdnsconsole.com/demo.php)** — fully functional, no signup.
 
-## 🚀 Features
+Current release: **1.261130** (November 30, 2026) — see the [changelog](https://github.com/andersonit/pdnsconsole/releases) for what's new. Actively maintained.
 
-- Multi-tenant architecture with tenant isolation
+### Why PDNS Console?
+
+- **Built for ISPs and hosting providers** — true multi-tenancy (tenant organizations with per-tenant domain limits and isolation) under **your brand**: white-label site name, logo, and footer, so your customers see your console, not ours.
+- **DNSSEC done properly** — enable/disable per zone, key generation (CSK/KSK/ZSK), rollover your way (add, immediate, or **timed with automated cron lifecycle**), a DS assistance panel, and **registrar DS verification**: the console checks that the DS records published at your registrar actually match your keys.
+- **Serious about account security** — super admin / tenant admin roles, TOTP two-factor authentication, audit logging, CAPTCHA, and maintenance mode.
+- **Slave zones for external masters** — add domains hosted on someone else's primary and manage them read-only, with on-demand "Request Transfer Now."
+- **Dynamic DNS built in** — ddclient-compatible API with per-domain tokens and rate limiting, for home and dynamic-IP hosts.
+- **Your choice of SOA serial format** — date-based or a simple counter, set per installation.
+- **Runs your way** — database-backed sessions for clustered/HA web servers, white-label branding, and a shared-MySQL design that fits how PowerDNS clusters actually deploy.
+
+### Features
+
+- Multi-tenant architecture with tenant isolation and per-tenant domain limits
 - Role-based access control (Super Admin, Tenant Admin)
-- DNS record management: A, AAAA, CNAME, MX, TXT, SRV, PTR (NS/SOA managed automatically by system)
+- DNS record management: A, AAAA, CNAME, MX, TXT, SRV, PTR, and admin-configurable custom record types (NS/SOA managed by the system)
 - Forward and reverse DNS zones (zone-aware filtering; PTR in reverse zones)
-- Enhanced TXT validation: SPF, DKIM, DMARC semantic checks and hints
-- DNSSEC: full UI for enable/disable, key generation, rollover (Add/Immediate/Timed), DS assistance, registrar verification
-- Dynamic DNS API: ddclient-compatible A/AAAA updates with rate limiting
-- Record comments: per-record single comment plus zone-level info comment
+- Enhanced TXT validation: SPF, DKIM, and DMARC semantic checks, plus a TXT Assist builder for composing them
+- Slave zones (external master, read-only, on-demand transfer)
+- DNSSEC: full UI for enable/disable, key generation, rollover (Add / Immediate / Timed), DS assistance, registrar DS verification
+- Dynamic DNS API: ddclient-compatible A/AAAA updates with per-token rate limiting
+- Record comments: per-record comment plus zone-level info comment
 - Two-Factor Authentication (TOTP) with encrypted backup codes
 - Human verification: Cloudflare Turnstile or Google reCAPTCHA
-- White-label branding and Bootswatch themes
+- Maintenance mode, audit logging, CSV import/export (NS/SOA excluded)
+- White-label branding and themes
 - Database-backed sessions (HA/cluster friendly)
-- CSV import/export with validation (NS/SOA excluded)
-- Audit logging for critical actions
 - Licensing: free up to 5 domains; commercial license unlocks unlimited
+
+### Requirements (summary)
+
+PHP 8.0+ (PDO MySQL), MySQL 8.0+ or MariaDB 10.x, Nginx or Apache with SSL, PowerDNS authoritative with the gmysql backend. Full install guide below.
 
 ## 📋 Requirements
 
@@ -78,7 +92,7 @@ sudo mysql -e "GRANT ALL ON pdnsconsole.* TO 'pdnsconsole'@'localhost'; FLUSH PR
 - Replace `StrongPdnsPass!` with a secure password of your choice.
 
 
-Note: PDNS Console operates in Native mode only. MASTER/SLAVE workflows are not exposed in the UI; all authoritative servers should share the same PowerDNS database.
+Note: Authoritative servers should share the same PowerDNS database (Native replication). Slave zones whose master is an external server are supported and managed read-only.
 
 ## 🛠️ Installation
 NOTE: Log in as "root" or user with sudo privileges
