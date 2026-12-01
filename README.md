@@ -8,6 +8,8 @@ Free for up to 5 domains with full functionality. A commercial license (one-time
 
 Current release: **1.261130** (November 30, 2026) — see the [changelog](https://github.com/andersonit/pdnsconsole/releases) for what's new. Actively maintained.
 
+**Stay in the loop** — join the [announcements mailing list](https://lists.pdnsconsole.com/subscription/form) for release notices and important updates (a few emails a year, unsubscribe anytime).
+
 ### Why PDNS Console?
 
 - **Built for ISPs and hosting providers** — true multi-tenancy (tenant organizations with per-tenant domain limits and isolation) under **your brand**: white-label site name, logo, and footer, so your customers see your console, not ours.
