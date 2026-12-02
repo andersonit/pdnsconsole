@@ -46,7 +46,7 @@ sudo systemctl enable --now mariadb
 > If you use MySQL instead of MariaDB, package names may differ (e.g. `mysql-server`).
 
 ### STOP!!!
-TO CONTINUE INSTALLING PDNS CONSOLE, MOVE TO [README FILE](README.md) 
+TO CONTINUE INSTALLING PDNS CONSOLE, MOVE TO [README FILE](/README.md) 
 
 ---------------
 # THE FOLLOWING INSTRUCITONS ARE INFORMATIONAL FOR BASE POWERDNS INSTALLATIONS
