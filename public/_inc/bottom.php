@@ -45,6 +45,7 @@
           <ul class="list-unstyled">
             <li class="mb-2"><a href="/client/login.php" class="text-decoration-none text-secondary">Client Login</a></li>
             <li class="mb-2"><a href="/contact.php" class="text-decoration-none text-secondary">Get in Touch</a></li>
+            <li class="mb-2"><a href="https://neowyze.com" class="text-decoration-none text-secondary" target="_blank" rel="noopener">Neowyze Technologies</a></li>
             <li class="mb-2"><a href="#" data-bs-toggle="modal" data-bs-target="#subscribeModal" class="text-decoration-none text-secondary">Mailing List</a></li>
           </ul>
         </div>
