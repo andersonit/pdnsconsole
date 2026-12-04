@@ -247,7 +247,7 @@ $seoRobots= isset($seo['robots']) ? (string)$seo['robots'] : $defaultRobots;
           <li class="nav-item"><a class="nav-link" href="/contact.php">Contact</a></li>
         </ul>
         <div class="d-flex align-items-center gap-2">
-          <a class="btn btn-outline-primary btn-sm" href="https://lists.neowyze.com/subscription/form" target="_blank" rel="noopener">
+          <a class="btn btn-outline-primary btn-sm" href="#" data-bs-toggle="modal" data-bs-target="#subscribeModal">
             <i class="bi bi-envelope"></i> Subscribe for Updates
           </a>
           <a class="btn btn-outline-secondary btn-sm" href="https://github.com/andersonit/pdnsconsole" target="_blank" rel="noopener">
