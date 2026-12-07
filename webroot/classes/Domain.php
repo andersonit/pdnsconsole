@@ -3,7 +3,7 @@
  * PDNS Console
  * Copyright (c) 2025 Neowyze LLC
  *
- * Licensed under the Business Source License 1.0.
+ * Licensed under the PDNS Console License.
  * You may use this file in compliance with the license terms.
  *
  * License details: https://github.com/andersonit/pdnsconsole/blob/main/LICENSE.md
@@ -300,6 +300,8 @@ class Domain {
                 throw new Exception('Domain limit exceeded for this tenant');
             }
             
+            $this->enforceLicenseQuotaAtInsert();
+
             // Create domain record with zone type
             $this->db->execute(
                 "INSERT INTO domains (name, type, zone_type, account) VALUES (?, ?, ?, ?)",
@@ -453,6 +455,8 @@ class Domain {
                 throw new Exception('Domain limit exceeded for this tenant');
             }
 
+            $this->enforceLicenseQuotaAtInsert();
+
             // Create the slave domain row. No SOA/NS records: the zone's
             // records arrive via AXFR from the master.
             $this->db->execute(
@@ -569,6 +573,35 @@ class Domain {
     /**
      * Check if tenant can add more domains
      */
+    /**
+     * Independent license quota re-check, run at the data layer immediately
+     * before a domain row is inserted. Deliberately does NOT reuse
+     * LicenseManager::canCreateDomain(): it derives the limit from the
+     * verified license status and recounts domains itself, so the creation
+     * paths do not share a single point of failure.
+     */
+    private function enforceLicenseQuotaAtInsert(): void {
+        if (!class_exists('LicenseManager')) {
+            $lmPath = __DIR__ . '/LicenseManager.php';
+            if (file_exists($lmPath)) {
+                require_once $lmPath;
+            }
+        }
+        if (!class_exists('LicenseManager')) {
+            return;
+        }
+        $status = LicenseManager::getStatus();
+        if (!empty($status['unlimited'])) {
+            return;
+        }
+        $limit = (int)($status['max_domains'] ?? 5);
+        $countRow = $this->db->fetch("SELECT COUNT(*) as c FROM domains");
+        $current = (int)($countRow['c'] ?? 0);
+        if ($current >= $limit) {
+            throw new Exception('Domain limit reached for current license (' . $limit . ').');
+        }
+    }
+
     public function canAddDomain($tenantId) {
         // Get tenant info
         $tenant = $this->db->fetch("SELECT max_domains FROM tenants WHERE id = ?", [$tenantId]);
