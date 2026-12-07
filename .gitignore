@@ -16,3 +16,6 @@
 
 # Miscellaneous
 PDNS_Console_Development_Plan.md
+
+# MkDocs build output
+/site/
