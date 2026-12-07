@@ -1,9 +1,12 @@
-# REST API v1
+# REST API
 
 PDNS Console ships a JSON REST API for zones, records, DNSSEC, users,
-tenants and license status. The full contract is in
-[`openapi.yaml`](openapi.yaml) (OpenAPI 3) — this page covers the
-essentials: authentication, scopes, tenancy and conventions.
+tenants and license status — the same operations the web UI performs,
+with the same validation, for scripts and automation. The full
+contract is the OpenAPI 3 specification:
+**[openapi.yaml](openapi.yaml)** (served with these docs; also in the
+repository at `docs/openapi.yaml`). This page covers authentication,
+scopes, tenancy and conventions.
 
 ## Getting a key
 
@@ -13,6 +16,8 @@ essentials: authentication, scopes, tenancy and conventions.
 3. Copy the key immediately — it is shown **once**. Only a SHA-256
    hash is stored; a lost key cannot be recovered, only revoked and
    replaced.
+
+![The API Keys card on the Profile page](images/api-keys.png)
 
 Keys look like `pdns_` followed by 48 hex characters. Super admins see
 (and can revoke) every key from the same page; everyone else manages
@@ -27,21 +32,21 @@ curl -H "Authorization: Bearer pdns_YOURKEY" \
      https://your-console.example/api/v1/zones
 ```
 
-(The `X-API-Key: pdns_YOURKEY` header is accepted as a fallback.)
+The `X-API-Key: pdns_YOURKEY` header is accepted as a fallback.
 
-Missing, invalid, revoked or expired keys return `401`. A disabled
-user account returns `403`.
+Missing, invalid, revoked or expired keys return `401`. A key whose
+owner's account has been deactivated returns `403`.
 
 ## Scopes
 
 Scopes are hierarchical — `write` includes `read`, `admin` includes
 both:
 
-| Scope   | Can do                                                                 |
-|---------|------------------------------------------------------------------------|
-| `read`  | List/view zones and records, DNSSEC status, `GET /version`             |
+| Scope | Can do |
+|---|---|
+| `read` | List/view zones and records, DNSSEC status, `GET /version` |
 | `write` | + create/update/delete zones and records, DNSSEC enable/disable/rollover |
-| `admin` | + users, tenants, license status, global SOA serial format             |
+| `admin` | + users, tenants, license status, global SOA serial format |
 
 Admin endpoints also require the key **owner** to be a super admin. An
 admin-scope key owned by a tenant admin cannot use them.
@@ -54,10 +59,22 @@ returns `404`, exactly as if it did not exist. Super admin keys see
 all zones; zone creation then requires `tenant_id` unless the install
 has exactly one tenant.
 
+## Endpoint overview
+
+| Area | Endpoints |
+|---|---|
+| Index & health | `GET /api/v1/` · `GET /api/v1/health` (the only unauthenticated endpoints) · `GET /api/v1/version` |
+| Zones | `GET/POST /api/v1/zones` · `GET/PATCH/DELETE /api/v1/zones/{id}` (PATCH changes a slave zone's masters) |
+| Records | `GET/POST /api/v1/zones/{id}/records` · `POST /api/v1/zones/{id}/records/bulk` · `GET/PUT/DELETE /api/v1/zones/{id}/records/{record_id}` |
+| DNSSEC | `GET /api/v1/zones/{id}/dnssec` · `POST .../dnssec/enable` · `POST .../dnssec/disable` · `POST .../dnssec/rollover` |
+| Users (admin) | `GET/POST /api/v1/users` · `GET /api/v1/users/{id}` |
+| Tenants (admin) | `GET /api/v1/tenants` · `GET /api/v1/tenants/{id}` |
+| License (admin) | `GET /api/v1/license` |
+| Settings (admin) | `GET/PUT /api/v1/settings/soa-serial-format` |
+
 ## Conventions
 
-- Base path: `/api/v1/`. `GET /api/v1/health` is the only
-  unauthenticated endpoint besides the API index.
+- Base path: `/api/v1/`.
 - Success responses: `{"data": ..., "meta": {...}}`. `meta` appears on
   list endpoints and carries `page`, `per_page`, `total`,
   `total_pages`. Pagination parameters: `page` (default 1) and

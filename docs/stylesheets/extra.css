@@ -1,0 +1,9 @@
+/* PDNS Console docs palette — the Spacelab blues the console and the
+   pdnsconsole.com website use (primary gradient #7191b3 / #446e9b /
+   #3f658f, border #36587c). */
+:root {
+  --md-primary-fg-color: #446e9b;
+  --md-primary-fg-color--light: #7191b3;
+  --md-primary-fg-color--dark: #36587c;
+  --md-accent-fg-color: #446e9b;
+}

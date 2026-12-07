@@ -1,0 +1,48 @@
+site_name: PDNS Console
+site_description: >-
+  Documentation for PDNS Console — the multi-tenant, white-label web
+  console for PowerDNS authoritative servers, with DNSSEC automation,
+  slave zones, Dynamic DNS and a REST API.
+site_url: https://pdnsconsole.com/docs/
+repo_name: andersonit/pdnsconsole
+repo_url: https://github.com/andersonit/pdnsconsole
+copyright: >-
+  PDNS Console is source-available software licensed under the
+  <a href="https://github.com/andersonit/pdnsconsole/blob/main/LICENSE.md">PDNS
+  Console License</a>. Free for up to 5 domains.
+
+theme:
+  name: material
+  palette:
+    primary: custom
+    accent: custom
+  features:
+    - navigation.sections
+    - content.code.copy
+
+extra_css:
+  - stylesheets/extra.css
+
+markdown_extensions:
+  - admonition
+  - pymdownx.details
+  - pymdownx.superfences
+  - toc:
+      permalink: true
+
+nav:
+  - Return to Main Site: https://pdnsconsole.com/
+  - Home: index.md
+  - Installation: installation.md
+  - PowerDNS Server Setup: powerdns-setup.md
+  - Getting Started: getting-started.md
+  - Zones & Records: zones-and-records.md
+  - Slave Zones: slave-zones.md
+  - DNSSEC: dnssec.md
+  - Users, Tenants & Permissions: users-tenants.md
+  - REST API: rest-api.md
+  - Dynamic DNS: dynamic-dns.md
+  - Licensing: licensing.md
+  - Administration: administration.md
+  - Upgrading: upgrading.md
+  - Troubleshooting & FAQ: troubleshooting.md

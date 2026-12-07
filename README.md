@@ -45,7 +45,7 @@ Current release: **1.261130** (November 30, 2026) — see the [changelog](https:
 - MySQL 8.0+ or MariaDB 10.x
 - Nginx Web server with SSL (Will work with Apache, but instructions not included)
 - OpenSSL for encryption and DNSSEC operations
-- PowerDNS with gmysql backend (Native domains) – see [PowerDNS Installation](docs/POWERDNS_INSTALLATION.md)
+- PowerDNS with gmysql backend (Native domains) – see [PowerDNS Server Setup](https://pdnsconsole.com/docs/powerdns-setup/)
 
 ### Requirements Installation
 
@@ -348,13 +348,13 @@ Compatible with ddclient and other dynamic DNS clients:
 ```bash
 # Update A record
 curl -X PUT "https://yourserver/api/dynamic_dns.php" \
-  -H "Authorization: Bearer your_token" \
+  -u "<token>:<secret>" \
   -d "hostname=test.example.com&myip=1.2.3.4"
 ```
 
 Rate limiting: 3 requests per 3 minutes, then 1 request per 10 minutes.
 
-See the detailed guide in [docs/DYNAMIC_DNS.md](docs/DYNAMIC_DNS.md).
+See the detailed guide in the [Dynamic DNS documentation](https://pdnsconsole.com/docs/dynamic-dns/).
 
 API endpoint: `webroot/api/dynamic_dns.php` (routed via your web server).
 
@@ -393,7 +393,7 @@ The system extends the standard PowerDNS MySQL schema with additional tables:
 - Core platform, multi-tenant auth, sessions, and theming: Complete
 - Records management with enhanced TXT validation and CSV import/export: Complete (future: import dry-run/diff)
 - Dynamic DNS API with rate limiting: Complete
-- DNSSEC (enable/disable, keys, rollover, DS assistance, registrar verification): Complete — see [docs/DNSSEC.md](docs/DNSSEC.md)
+- DNSSEC (enable/disable, keys, rollover, DS assistance, registrar verification): Complete — see the [DNSSEC documentation](https://pdnsconsole.com/docs/dnssec/)
 - Licensing system (freemium + commercial): Complete
 - Upcoming: expanded audit coverage, CSV import dry-run/diff, optional bulk DNSSEC helpers
 
@@ -413,7 +413,7 @@ PDNS Console License (source-available). Free for non-commercial use managing up
 
 - **Community Support**: GitHub Issues
 - **Commercial Support**: Available with commercial license
-- **Documentation**: See `/docs` directory
+- **Documentation**: https://pdnsconsole.com/docs/
 
 ## 🏗️ Architecture
 
