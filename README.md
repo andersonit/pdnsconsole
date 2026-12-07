@@ -348,7 +348,7 @@ Compatible with ddclient and other dynamic DNS clients:
 ```bash
 # Update A record
 curl -X PUT "https://yourserver/api/dynamic_dns.php" \
-  -H "Authorization: Bearer your_token" \
+  -u "<token>:<secret>" \
   -d "hostname=test.example.com&myip=1.2.3.4"
 ```
 
