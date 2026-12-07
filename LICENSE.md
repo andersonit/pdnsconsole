@@ -1,9 +1,9 @@
-# Business Source License (BSL) for PDNS Console
+# PDNS Console License
 
-**Version 1.0 — August 2025**  
+**Version 1.1 — December 2026**  
 **Copyright © 2025 Neowyze Technologies, LLC. All rights reserved.**
 
-This license governs the use of the PDNS Console software ("Software") provided by Neowyze Technologies, LLC. The source code is made available for transparency, evaluation, and limited use under the terms below.
+This license governs the use of the PDNS Console software ("Software") provided by Neowyze Technologies, LLC. The source code is made available for transparency, evaluation, and limited use under the terms below. This is a source-available license: it is not an open-source license, and the Software is not licensed under the Business Source License or any other third-party license framework.
 
 ---
 
@@ -35,17 +35,21 @@ Unless you have a commercial license, you may not:
 - Use the Software in production environments managing more than five domains.
 - Redistribute, sublicense, or sell the Software or derivative works.
 
+In all cases, you may not:
+
+- Circumvent, remove, disable, or alter the license-key verification mechanisms in the Software—including replacing or modifying the verification public key, the installation identifier, or the license-checking code—or use a license key that was not issued to you by Neowyze Technologies, LLC.
+
 ---
 
 ## 4. License Key Enforcement
 
-License keys are validated locally on the webserver and may be used offline. Keys are tied to a specific installation code and are non-transferable.
+License keys are validated locally on the webserver and may be used offline. Keys are cryptographically signed by Neowyze Technologies, LLC and verified against its public key, are tied to a specific installation code, and are non-transferable. Any attempt to circumvent key validation voids this License.
 
 ---
 
-## 5. Term & Conversion
+## 5. Term
 
-This license does not expire and will apply to future versions. Neowyze Technologies, LLC may, at its discretion, release future versions of the Software under a more permissive license after a defined period.
+This License is perpetual for the version of the Software it accompanies and does not expire. The free grant in Section 1 does not convert to, and shall not become, an open-source or otherwise more permissive license at any future date. Neowyze Technologies, LLC may release future versions of the Software under the same or different terms at its discretion; the terms accompanying a version govern that version.
 
 ---
 

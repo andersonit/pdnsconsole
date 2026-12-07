@@ -407,7 +407,7 @@ The system extends the standard PowerDNS MySQL schema with additional tables:
 
 ## 📄 License
 
-Business Source License (BSL). Free for non-commercial use managing up to 5 domains per installation. Commercial license required for more domains or commercial use. See [LICENSE.md](LICENSE.md) and https://pdnsconsole.com.
+PDNS Console License (source-available). Free for non-commercial use managing up to 5 domains per installation. Commercial license required for more domains or commercial use. See [LICENSE.md](LICENSE.md) and https://pdnsconsole.com.
 
 ## 🆘 Support
 

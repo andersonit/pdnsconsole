@@ -3,7 +3,7 @@
  * PDNS Console
  * Copyright (c) 2025 Neowyze LLC
  *
- * Licensed under the Business Source License 1.0.
+ * Licensed under the PDNS Console License.
  * You may use this file in compliance with the license terms.
  *
  * License details: https://github.com/andersonit/pdnsconsole/blob/main/LICENSE.md
@@ -26,26 +26,26 @@ class LicenseManager {
     private static $integrityFailed = false; // public key integrity flag
     private static $pubKeyMissing = false;   // external public key missing
 
-    private static function seedQ(): int {
-        static $limit = null;
-        if ($limit !== null) return $limit;
-        // Obfuscated derivation: ( (ord('C') & 0x7) + (ord('o') & 0x3) ) - 1 => (3 + 3) - 1 = 5
-        $parts = [ (ord('C') & 0x7), (ord('o') & 0x3) ];
-        $limit = array_sum($parts) - 1; // final numeric ceiling
-        return $limit; // result: 5
+    // Free tier: an installation without a commercial license key may manage
+    // up to this many domains. A plain constant on purpose: the protection is
+    // the signature verification and the quota checks, not hiding this number.
+    private const FREE_DOMAIN_LIMIT = 5;
+
+    private static function freeLimit(): int {
+        return self::FREE_DOMAIN_LIMIT;
     }
 
-    private static function gateCheck(): bool {
-        // Always true (non-zero seed implies enabled)
-        return (self::seedQ() & 0xFF) > 0;
-    }
+    // SHA-256 fingerprint (SPKI DER) of the only public key accepted for
+    // license verification. Pinned so that replacing config/public_key.pem
+    // cannot substitute an attacker-controlled key: a key file whose
+    // fingerprint does not match is an integrity failure and no license
+    // validates against it.
+    private const PUBKEY_SHA256 = 'acec9cee173f375a50e805bbf24001d06c533c12e5472415715c4d2b343d3390';
 
     /**
-     * Public key fragments (placeholder) stored as obfuscated base64-encoded reversed strings.
-     * Obfuscation: original_line => base64_encode(line) => strrev(). Reversed back & decoded at runtime.
-     * This deters trivial automated extraction but is NOT strong protection.
+     * The verification public key is loaded from an external file (never
+     * embedded) and must match the pinned PUBKEY_SHA256 fingerprint.
      */
-    // Historical placeholder mechanism removed in favor of strict external key requirement.
 
     /**
      * Assemble public key.
@@ -58,9 +58,28 @@ class LicenseManager {
             self::$integrityFailed = true;
             return '';
         }
+        if (!self::pubkeyFingerprintMatches($pub)) {
+            self::$pubKeyMissing = false;
+            self::$integrityFailed = true;
+            return '';
+        }
         self::$pubKeyMissing = false;
         self::$integrityFailed = false;
         return $pub;
+    }
+
+    /**
+     * Verify a PEM public key against the pinned SHA-256 fingerprint.
+     * The PEM body of an SPKI public key is its DER encoding, so hashing the
+     * decoded body yields the standard SPKI fingerprint.
+     */
+    private static function pubkeyFingerprintMatches(string $pem): bool {
+        $body = preg_replace('/-----BEGIN PUBLIC KEY-----|-----END PUBLIC KEY-----|\s+/', '', $pem);
+        $der = base64_decode($body, true);
+        if ($der === false) {
+            return false;
+        }
+        return hash_equals(self::PUBKEY_SHA256, hash('sha256', $der));
     }
 
     /**
@@ -139,16 +158,13 @@ class LicenseManager {
      */
     public static function canCreateDomain(): array {
         $db = Database::getInstance();
-    if (!self::gateCheck()) {
-            return ['allowed' => true];
-        }
         $status = self::getStatus();
         // If free or limited commercial
         if (!$status['unlimited']) {
             $limit = $status['max_domains'];
             // Free fallback uses derived freeLimit()
             if ($limit === null) {
-        $limit = self::seedQ();
+        $limit = self::freeLimit();
             }
             $countRow = $db->fetch("SELECT COUNT(*) as c FROM domains");
             $current = (int)($countRow['c'] ?? 0);
@@ -192,7 +208,7 @@ class LicenseManager {
         }
     $pub = openssl_pkey_get_public(self::publicKey());
         if (!$pub) {
-            return ['valid' => false, 'error' => 'LX_PUB'];
+            return ['valid' => false, 'error' => (self::$integrityFailed && !self::$pubKeyMissing) ? 'LX_PK_MISMATCH' : 'LX_PUB'];
         }
         $ok = openssl_verify($encoded, $sig, $pub, OPENSSL_ALGO_SHA256);
         if ($ok !== 1) {
@@ -213,7 +229,7 @@ class LicenseManager {
         return [
             'valid' => true,
             'license_type' => $type,
-        'max_domains' => $unlimited ? null : ($type === 'free' ? self::seedQ() : $domains),
+        'max_domains' => $unlimited ? null : ($type === 'free' ? self::freeLimit() : $domains),
             'unlimited' => $unlimited,
             'raw' => $licenseKey
         ];
@@ -223,7 +239,7 @@ class LicenseManager {
         return [
             'valid' => true,
             'license_type' => 'free',
-        'max_domains' => self::seedQ(),
+        'max_domains' => self::freeLimit(),
             'unlimited' => false,
             'raw' => null,
             'reason' => null
