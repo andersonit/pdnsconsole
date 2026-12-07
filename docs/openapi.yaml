@@ -1,0 +1,914 @@
+openapi: 3.0.3
+info:
+  title: PDNS Console REST API
+  version: "1.0.0"
+  description: |
+    REST API v1 for PDNS Console — manage zones, records, DNSSEC, users
+    and tenants, and read license status.
+
+    ## Authentication
+    All endpoints except `GET /health` and `GET /` require a per-user
+    API key, sent as a Bearer token:
+
+        Authorization: Bearer pdns_<key>
+
+    Create and revoke keys on the **Profile** page of the web console.
+    The plaintext key is shown exactly once, at creation; only a hash
+    is stored.
+
+    ## Scopes
+    Scopes are hierarchical: `read` < `write` < `admin`.
+
+    * `read` — list and view zones, records, DNSSEC status, version.
+    * `write` — everything in `read`, plus create/update/delete zones
+      and records and DNSSEC operations.
+    * `admin` — everything in `write`, plus the admin endpoints
+      (users, tenants, license, global SOA serial format). Admin
+      endpoints additionally require the key owner to be a
+      **super admin**; an admin-scope key owned by a tenant admin
+      cannot use them.
+
+    ## Tenancy
+    A key inherits its owner's role and tenant assignments. Tenant
+    admins only ever see their own tenants' zones; zones outside their
+    tenants return `404` (existence is not leaked). Super admin keys
+    see everything.
+
+    ## Rate limiting
+    Each key may make 300 requests per 60-second window. Exceeding the
+    limit returns `429` with a `Retry-After` header.
+
+    ## Errors
+    Errors use a consistent envelope:
+    `{"error": {"code": "validation_failed", "message": "..."}}`.
+    Successful responses use `{"data": ..., "meta": {...}}` (`meta`
+    carries pagination on list endpoints).
+  contact:
+    name: PDNS Console
+    url: https://pdnsconsole.com
+  license:
+    name: PDNS Console License
+    url: https://github.com/andersonit/pdnsconsole/blob/main/LICENSE.md
+servers:
+  - url: /api/v1
+    description: This installation
+tags:
+  - name: System
+  - name: Zones
+  - name: Records
+  - name: DNSSEC
+  - name: Admin
+security:
+  - bearerAuth: []
+paths:
+  /:
+    get:
+      tags: [System]
+      summary: API index
+      security: []
+      responses:
+        "200":
+          description: API identity and version
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      name: { type: string, example: PDNS Console REST API }
+                      api_version: { type: string, example: "1" }
+                      documentation: { type: string, example: docs/openapi.yaml }
+  /health:
+    get:
+      tags: [System]
+      summary: Health check (no authentication)
+      security: []
+      responses:
+        "200":
+          description: Service healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      status: { type: string, example: ok }
+                      database: { type: string, example: ok }
+                      app_version: { type: string, example: 1.0.0 }
+                      api_version: { type: string, example: "1" }
+                      timestamp: { type: string, format: date-time }
+        "503":
+          description: Database unreachable (status is "degraded")
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DataEnvelope"
+  /version:
+    get:
+      tags: [System]
+      summary: Application and API versions
+      description: Requires the `read` scope.
+      responses:
+        "200":
+          description: Versions
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      app_version: { type: string, example: 1.0.0 }
+                      api_version: { type: string, example: "1" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /zones:
+    get:
+      tags: [Zones]
+      summary: List zones
+      description: Requires the `read` scope. Tenant-scoped for tenant admins.
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+        - name: search
+          in: query
+          schema: { type: string }
+          description: Substring match on zone name.
+        - name: zone_type
+          in: query
+          schema: { type: string, enum: [forward, reverse] }
+        - name: tenant_id
+          in: query
+          schema: { type: integer }
+          description: Super admins only — restrict to one tenant.
+      responses:
+        "200":
+          description: Paginated zone list
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/DataEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: "#/components/schemas/Zone" }
+                      meta: { $ref: "#/components/schemas/Pagination" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [Zones]
+      summary: Create a zone (native or slave)
+      description: |
+        Requires the `write` scope. Native zones get SOA + NS records
+        automatically. Slave zones are read-only copies of zones hosted
+        on external masters; no local records are created for them.
+        `tenant_id` may be omitted when the key owner has access to
+        exactly one tenant (super admins: when exactly one tenant
+        exists). Zone creation is subject to the tenant's domain limit
+        and the installation's license limit.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  example: example.org
+                  description: Zone name. Required for forward zones and slave zones.
+                type:
+                  type: string
+                  enum: [native, slave]
+                  default: native
+                zone_type:
+                  type: string
+                  enum: [forward, reverse]
+                  default: forward
+                subnet:
+                  type: string
+                  example: 192.168.1.0/24
+                  description: Required for reverse zones; the zone name is derived from it.
+                masters:
+                  type: string
+                  example: "192.0.2.53:53, 198.51.100.53"
+                  description: Required for slave zones — comma-separated host[:port] list (max 4).
+                tenant_id:
+                  type: integer
+                  example: 2
+            examples:
+              native:
+                value: { name: example.org, tenant_id: 2 }
+              slave:
+                value: { name: example.net, type: slave, masters: "192.0.2.53", tenant_id: 2 }
+              reverse:
+                value: { zone_type: reverse, subnet: "192.168.1.0/24", tenant_id: 2 }
+      responses:
+        "201":
+          description: Zone created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Zone" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /zones/{zoneId}:
+    parameters:
+      - $ref: "#/components/parameters/ZoneId"
+    get:
+      tags: [Zones]
+      summary: Get a zone
+      description: Requires the `read` scope.
+      responses:
+        "200":
+          description: Zone detail (includes record_count and dnssec_enabled)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Zone" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [Zones]
+      summary: Update a zone
+      description: |
+        Requires the `write` scope. Currently the only mutable field is
+        `masters` on slave zones (validated exactly as at creation).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                masters:
+                  type: string
+                  example: "192.0.2.54:53"
+      responses:
+        "200":
+          description: Updated zone
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Zone" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+    delete:
+      tags: [Zones]
+      summary: Delete a zone and all its records
+      description: Requires the `write` scope.
+      responses:
+        "204":
+          description: Zone deleted (no body)
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /zones/{zoneId}/records:
+    parameters:
+      - $ref: "#/components/parameters/ZoneId"
+    get:
+      tags: [Records]
+      summary: List records in a zone
+      description: Requires the `read` scope.
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+        - name: type
+          in: query
+          schema: { type: string }
+          description: Filter by record type (e.g. A, MX, TXT).
+        - name: search
+          in: query
+          schema: { type: string }
+          description: Substring match on name or content.
+      responses:
+        "200":
+          description: Paginated record list
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/DataEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: "#/components/schemas/Record" }
+                      meta: { $ref: "#/components/schemas/Pagination" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      tags: [Records]
+      summary: Create a record
+      description: |
+        Requires the `write` scope. All web-UI validation applies:
+        content patterns per type, CNAME coexistence rules, and TXT
+        semantic validation for SPF/DKIM/DMARC. Names may be relative
+        (`www`) or fully qualified; `@` is the zone apex. Writes to
+        slave zones are rejected with `403 zone_read_only`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RecordInput" }
+            example: { name: www, type: A, content: 192.0.2.10, ttl: 3600 }
+      responses:
+        "201":
+          description: Record created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Record" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /zones/{zoneId}/records/bulk:
+    parameters:
+      - $ref: "#/components/parameters/ZoneId"
+    post:
+      tags: [Records]
+      summary: Create up to 100 records in one request
+      description: |
+        Requires the `write` scope. Each record is validated
+        independently. Returns `201` when every record was created,
+        `200` with a `failed` list when some were rejected.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [records]
+              properties:
+                records:
+                  type: array
+                  maxItems: 100
+                  items: { $ref: "#/components/schemas/RecordInput" }
+            example:
+              records:
+                - { name: www, type: A, content: 192.0.2.10 }
+                - { name: mail, type: A, content: 192.0.2.20 }
+      responses:
+        "200":
+          description: Partial success — see `failed` for per-record errors
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BulkResult" }
+        "201":
+          description: All records created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BulkResult" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+  /zones/{zoneId}/records/{recordId}:
+    parameters:
+      - $ref: "#/components/parameters/ZoneId"
+      - name: recordId
+        in: path
+        required: true
+        schema: { type: integer }
+    get:
+      tags: [Records]
+      summary: Get a record
+      description: Requires the `read` scope.
+      responses:
+        "200":
+          description: Record detail
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Record" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      tags: [Records]
+      summary: Update a record
+      description: |
+        Requires the `write` scope. Fields omitted from the body keep
+        their current values. Primary SOA/NS records at the zone apex
+        cannot be modified.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RecordInput" }
+      responses:
+        "200":
+          description: Updated record
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Record" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+    delete:
+      tags: [Records]
+      summary: Delete a record
+      description: Requires the `write` scope. Primary SOA/NS records at the zone apex cannot be deleted.
+      responses:
+        "204":
+          description: Record deleted (no body)
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /zones/{zoneId}/dnssec:
+    parameters:
+      - $ref: "#/components/parameters/ZoneId"
+    get:
+      tags: [DNSSEC]
+      summary: DNSSEC status, keys and DS records for a zone
+      description: Requires the `read` scope. Data comes from the PowerDNS API.
+      responses:
+        "200":
+          description: DNSSEC status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      zone_id: { type: integer }
+                      zone: { type: string }
+                      dnssec: { type: boolean }
+                      serial: { type: integer, nullable: true }
+                      nsec3param: { type: string, nullable: true }
+                      keys:
+                        type: array
+                        items: { type: object }
+                        description: Cryptokeys as returned by the PowerDNS API.
+                      ds:
+                        type: array
+                        items: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "502": { $ref: "#/components/responses/PdnsApiError" }
+  /zones/{zoneId}/dnssec/enable:
+    parameters:
+      - $ref: "#/components/parameters/ZoneId"
+    post:
+      tags: [DNSSEC]
+      summary: Enable DNSSEC on a zone
+      description: Requires the `write` scope. Bumps the SOA serial afterwards.
+      responses:
+        "200":
+          description: DNSSEC enabled
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DataEnvelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "502": { $ref: "#/components/responses/PdnsApiError" }
+  /zones/{zoneId}/dnssec/disable:
+    parameters:
+      - $ref: "#/components/parameters/ZoneId"
+    post:
+      tags: [DNSSEC]
+      summary: Disable DNSSEC on a zone
+      description: Requires the `write` scope. Bumps the SOA serial afterwards.
+      responses:
+        "200":
+          description: DNSSEC disabled
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DataEnvelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "502": { $ref: "#/components/responses/PdnsApiError" }
+  /zones/{zoneId}/dnssec/rollover:
+    parameters:
+      - $ref: "#/components/parameters/ZoneId"
+    post:
+      tags: [DNSSEC]
+      summary: Trigger a DNSSEC key rollover (generate a new key)
+      description: |
+        Requires the `write` scope. Creates a new active cryptokey on
+        the zone (an "add" rollover, as in the web UI); deactivation of
+        the old key follows the usual pre-publication practice. Bumps
+        the SOA serial afterwards.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                keytype:
+                  type: string
+                  enum: [ksk, zsk, csk]
+                  default: zsk
+                algorithm:
+                  type: string
+                  default: RSASHA256
+                  example: ECDSAP256SHA256
+                bits:
+                  type: integer
+                  default: 2048
+                  description: RSA key size; ignored for non-RSA algorithms.
+      responses:
+        "201":
+          description: New key created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DataEnvelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "502": { $ref: "#/components/responses/PdnsApiError" }
+  /users:
+    get:
+      tags: [Admin]
+      summary: List users (admin)
+      description: Requires the `admin` scope and a super admin key owner.
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+        - name: search
+          in: query
+          schema: { type: string }
+        - name: role
+          in: query
+          schema: { type: string, enum: [super_admin, tenant_admin] }
+      responses:
+        "200":
+          description: Paginated user list
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/DataEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: "#/components/schemas/User" }
+                      meta: { $ref: "#/components/schemas/Pagination" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [Admin]
+      summary: Create a user (admin)
+      description: Requires the `admin` scope and a super admin key owner.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, email, password]
+              properties:
+                username: { type: string, example: jdoe }
+                email: { type: string, format: email, example: jdoe@example.org }
+                password: { type: string, format: password }
+                role:
+                  type: string
+                  enum: [super_admin, tenant_admin]
+                  default: tenant_admin
+      responses:
+        "201":
+          description: User created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/User" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+  /users/{userId}:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        schema: { type: integer }
+    get:
+      tags: [Admin]
+      summary: Get a user (admin)
+      description: Requires the `admin` scope and a super admin key owner.
+      responses:
+        "200":
+          description: User detail
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/User" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /tenants:
+    get:
+      tags: [Admin]
+      summary: List tenants with usage (admin)
+      description: Requires the `admin` scope and a super admin key owner.
+      responses:
+        "200":
+          description: Tenant list
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/DataEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: "#/components/schemas/Tenant" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /tenants/{tenantId}:
+    parameters:
+      - name: tenantId
+        in: path
+        required: true
+        schema: { type: integer }
+    get:
+      tags: [Admin]
+      summary: Get a tenant, including limits and usage (admin)
+      description: Requires the `admin` scope and a super admin key owner.
+      responses:
+        "200":
+          description: Tenant detail
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Tenant" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /license:
+    get:
+      tags: [Admin]
+      summary: License status (admin, read-only)
+      description: |
+        Requires the `admin` scope and a super admin key owner. The
+        license key itself is never returned.
+      responses:
+        "200":
+          description: License status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      valid: { type: boolean }
+                      license_type: { type: string, example: free }
+                      max_domains: { type: integer, nullable: true, example: 5 }
+                      unlimited: { type: boolean }
+                      domains_used: { type: integer, example: 2 }
+                      installation_code: { type: string, example: PDNS-XXXX }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /settings/soa-serial-format:
+    get:
+      tags: [Admin]
+      summary: Get the global SOA serial format (admin)
+      description: Requires the `admin` scope and a super admin key owner.
+      responses:
+        "200":
+          description: Current format
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      soa_serial_format: { type: string, enum: [date, counter] }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    put:
+      tags: [Admin]
+      summary: Set the global SOA serial format (admin)
+      description: |
+        Requires the `admin` scope and a super admin key owner. This
+        is the same global setting as Admin → DNS Settings in the web
+        UI; it applies to every zone's future serial bumps. Existing
+        serials are never rewritten.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [soa_serial_format]
+              properties:
+                soa_serial_format:
+                  type: string
+                  enum: [date, counter]
+      responses:
+        "200":
+          description: Updated format
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DataEnvelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: "API key, e.g. `Authorization: Bearer pdns_...`. The `X-API-Key` header is also accepted."
+  parameters:
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+    PerPage:
+      name: per_page
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
+    ZoneId:
+      name: zoneId
+      in: path
+      required: true
+      schema: { type: integer }
+  responses:
+    Unauthorized:
+      description: Missing, invalid, revoked or expired API key
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: { code: invalid_api_key, message: The API key is invalid or has been revoked. } }
+    Forbidden:
+      description: Insufficient scope, or an admin endpoint without a super admin key owner
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: { code: insufficient_scope, message: "This endpoint requires the 'write' scope; the key has 'read'." } }
+    NotFound:
+      description: Resource not found (or outside the key owner's tenants)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: { code: zone_not_found, message: Zone not found. } }
+    Conflict:
+      description: A zone with this name already exists
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: { code: conflict, message: Domain already exists } }
+    ValidationFailed:
+      description: Validation failed (including license and tenant domain limits)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: { code: validation_failed, message: Invalid content format for A record } }
+    RateLimited:
+      description: Per-key rate limit exceeded (300 requests / 60 s); see Retry-After
+      headers:
+        Retry-After:
+          schema: { type: integer }
+          description: Seconds to wait before retrying
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: { code: rate_limited, message: Too many requests for this API key. } }
+    PdnsApiError:
+      description: The PowerDNS API could not complete the operation
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: { code: pdns_api_error, message: "PowerDNS API call failed: ..." } }
+  schemas:
+    DataEnvelope:
+      type: object
+      properties:
+        data:
+          type: object
+          nullable: true
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code: { type: string }
+            message: { type: string }
+          required: [code, message]
+      required: [error]
+    Pagination:
+      type: object
+      properties:
+        page: { type: integer, example: 1 }
+        per_page: { type: integer, example: 25 }
+        total: { type: integer, example: 42 }
+        total_pages: { type: integer, example: 2 }
+    Zone:
+      type: object
+      properties:
+        id: { type: integer, example: 7 }
+        name: { type: string, example: example.org }
+        type: { type: string, enum: [NATIVE, SLAVE], example: NATIVE }
+        zone_type: { type: string, enum: [forward, reverse], example: forward }
+        master: { type: string, nullable: true, example: "192.0.2.53:53", description: Slave zones only. }
+        tenant_id: { type: integer, nullable: true, example: 2 }
+        tenant_name: { type: string, nullable: true, example: Neowyze }
+        record_count: { type: integer, nullable: true, example: 12 }
+        dnssec_enabled: { type: boolean, nullable: true, example: false }
+        created_at: { type: string, nullable: true, example: "2026-12-01 10:00:00" }
+    Record:
+      type: object
+      properties:
+        id: { type: integer, example: 101 }
+        domain_id: { type: integer, example: 7 }
+        name: { type: string, example: www.example.org, description: Fully qualified record name. }
+        type: { type: string, example: A }
+        content: { type: string, example: 192.0.2.10 }
+        ttl: { type: integer, example: 3600 }
+        prio: { type: integer, example: 0, description: Priority (MX/SRV). }
+        disabled: { type: boolean, example: false }
+        auth: { type: boolean, example: true }
+    RecordInput:
+      type: object
+      required: [type, content]
+      properties:
+        name:
+          type: string
+          example: www
+          description: Relative name, FQDN, or `@` for the apex. Defaults to the apex when omitted.
+        type: { type: string, example: A }
+        content: { type: string, example: 192.0.2.10 }
+        ttl: { type: integer, default: 3600 }
+        prio: { type: integer, default: 0, description: Priority for MX/SRV records. }
+    BulkResult:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            created:
+              type: array
+              items: { $ref: "#/components/schemas/Record" }
+            failed:
+              type: array
+              items:
+                type: object
+                properties:
+                  index: { type: integer }
+                  error: { type: string }
+    User:
+      type: object
+      properties:
+        id: { type: integer, example: 3 }
+        username: { type: string, example: jdoe }
+        email: { type: string, example: jdoe@example.org }
+        role: { type: string, enum: [super_admin, tenant_admin] }
+        is_active: { type: boolean, example: true }
+        created_at: { type: string, nullable: true }
+        last_login: { type: string, nullable: true }
+    Tenant:
+      type: object
+      properties:
+        id: { type: integer, example: 2 }
+        name: { type: string, example: Neowyze }
+        contact_email: { type: string, nullable: true }
+        max_domains: { type: integer, example: 0, description: Raw tenant limit; 0 means unlimited. }
+        domains_limit: { type: integer, nullable: true, description: Effective limit; null when unlimited. }
+        domains_used: { type: integer, nullable: true, example: 2 }
+        users_count: { type: integer, nullable: true, example: 1 }
+        is_active: { type: boolean, example: true }
+        created_at: { type: string, nullable: true }

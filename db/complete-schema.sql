@@ -293,10 +293,45 @@ CREATE TABLE audit_log (
     INDEX idx_action (action)
 ) Engine=InnoDB CHARACTER SET 'utf8mb4';
 
+-- Schema migration tracking (see db/migrations/ and the Migrations class).
+-- A fresh install is seeded at the latest version in PART 3, so it starts
+-- converged with upgraded installs.
+CREATE TABLE IF NOT EXISTS schema_migrations (
+    version INT PRIMARY KEY,
+    applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) Engine=InnoDB CHARACTER SET 'utf8mb4';
+
+-- REST API keys (migration 0001). Only a SHA-256 hash of each key is
+-- stored; the plaintext is shown to the user once, at creation time.
+CREATE TABLE api_keys (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    name VARCHAR(100) NOT NULL,
+    key_prefix VARCHAR(16) NOT NULL,
+    key_hash CHAR(64) NOT NULL,
+    scope ENUM('read', 'write', 'admin') NOT NULL DEFAULT 'read',
+    is_active TINYINT(1) NOT NULL DEFAULT 1,
+    window_count INT NOT NULL DEFAULT 0,
+    window_reset_at DATETIME DEFAULT NULL,
+    throttle_until DATETIME DEFAULT NULL,
+    last_ip VARCHAR(45) DEFAULT NULL,
+    last_used_at DATETIME DEFAULT NULL,
+    expires_at DATETIME DEFAULT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES admin_users(id) ON DELETE CASCADE,
+    UNIQUE KEY unique_key_hash (key_hash),
+    KEY idx_api_keys_prefix (key_prefix),
+    KEY idx_api_keys_user (user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 
 -- =============================================================================
 -- PART 3: Initial Data Population
 -- =============================================================================
+
+-- Fresh installs already include every migration's schema, so they are
+-- recorded as fully migrated (latest version: 1).
+INSERT IGNORE INTO schema_migrations (version) VALUES (1);
 
 -- Initial global settings data
 INSERT INTO global_settings (setting_key, setting_value, description, category) VALUES
