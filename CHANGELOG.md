@@ -6,6 +6,13 @@ Versions use the format **1.YYMMDD** — major version 1 followed by the release
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- **REST API v1.** A full JSON API for zones, records, DNSSEC, users, tenants and license status under `/api/v1/`, authenticated with per-user **API keys** (create and revoke them on your Profile page; scopes: read / write / admin; a key inherits its owner's role and tenant assignments). All existing validation applies to API writes, every API write is audit-logged with the key identity, and keys are rate-limited per key. Contract: `docs/openapi.yaml`; guide: `docs/REST_API.md`. This is the foundation for the planned automation integrations (Terraform, ExternalDNS, cert-manager, Certbot).
+- **Database schema migrations.** Schema changes now ship as numbered files in `db/migrations/` and are applied automatically at bootstrap (recorded in a new `schema_migrations` table, serialized with a MySQL lock). Fresh installs converge to the same schema via `db/complete-schema.sql`. **Includes migration 0001** (`api_keys` table) — no manual upgrade step is required.
+
 ## [1.261130] - 2026-11-30
 
 First release since PDNS Console entered public production. Headlines: slave (secondary) zone support, a fix for the long-standing SOA serial complaints, and an authentication fix on the theme API.

@@ -77,6 +77,18 @@ require_once __DIR__ . '/../classes/RecordComments.php';
 require_once __DIR__ . '/../classes/ZoneComments.php';
 // Licensing (loaded late so it can use other helpers if needed)
 require_once __DIR__ . '/../classes/LicenseManager.php';
+// REST API keys + DB schema migrations
+require_once __DIR__ . '/../classes/ApiKey.php';
+require_once __DIR__ . '/../classes/Migrations.php';
+
+// Apply any pending DB schema migrations (numbered files in
+// db/migrations/). Guarded: a migration problem must never take the
+// app down — failures are logged by the runner itself.
+try {
+    Migrations::runPending();
+} catch (Throwable $e) {
+    error_log('Migration bootstrap failed: ' . $e->getMessage());
+}
 
 // Apply dynamic timezone from settings (fallback to UTC)
 try {

@@ -18,6 +18,18 @@
 // Load bootstrap (includes session handling)
 require_once __DIR__ . '/includes/bootstrap.php';
 
+// REST API v1: pretty URLs (/api/v1/...) are not files on disk, so the
+// web server's index.php fallback routes them here. API requests
+// authenticate with Bearer keys (not the web session) and are handled
+// entirely by the API front controller.
+$__apiPath = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) ?? '';
+if (preg_match('#^/api/v1(/|$)#', $__apiPath) || preg_match('#^/api/v1\.php(/|$)#', $__apiPath)) {
+    $GLOBALS['PDNS_API_ROUTE'] = preg_replace('#^/api/v1(?:\.php)?#', '', $__apiPath);
+    require __DIR__ . '/api/v1.php';
+    exit;
+}
+unset($__apiPath);
+
 // Initialize core objects
 try {
     $settings = new Settings();

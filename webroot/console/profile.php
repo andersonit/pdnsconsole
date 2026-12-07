@@ -173,6 +173,45 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $newBackupCodes = $mfa->regenerateBackupCodes($userId);
                 $success = 'New backup codes generated successfully';
                 break;
+
+            case 'create_api_key':
+                // Create a REST API v1 key for this user
+                $keyName = trim($_POST['api_key_name'] ?? '');
+                $keyScope = $_POST['api_key_scope'] ?? 'read';
+                $expiryDays = (int)($_POST['api_key_expiry'] ?? 0);
+
+                if (empty($keyName)) {
+                    throw new Exception('Please give the API key a name');
+                }
+                if (!in_array($keyScope, ['read', 'write', 'admin'], true)) {
+                    throw new Exception('Invalid API key scope');
+                }
+                if ($keyScope === 'admin' && !$user->isSuperAdmin($userId)) {
+                    throw new Exception('Only super admins can create admin-scope API keys');
+                }
+
+                $expiresAt = $expiryDays > 0 ? date('Y-m-d H:i:s', time() + ($expiryDays * 86400)) : null;
+                $createdKey = (new ApiKey())->create($userId, $keyName, $keyScope, $expiresAt);
+                $newApiKey = $createdKey['plaintext']; // shown once, below
+                $auditLog->logAction($userId, 'API_KEY_CREATE', 'api_keys', (int)$createdKey['id'], null,
+                    ['name' => $keyName, 'scope' => $keyScope], null, []);
+                $success = 'API key created. Copy it now — it will not be shown again.';
+                break;
+
+            case 'revoke_api_key':
+                // Revoke an API key (super admins may revoke any key;
+                // everyone else only their own)
+                $revokeKeyId = (int)($_POST['api_key_id'] ?? 0);
+                $apiKeyManager = new ApiKey();
+                $revoked = $user->isSuperAdmin($userId)
+                    ? $apiKeyManager->revoke($revokeKeyId)
+                    : $apiKeyManager->revoke($revokeKeyId, $userId);
+                if (!$revoked) {
+                    throw new Exception('API key not found or already revoked');
+                }
+                $auditLog->logAction($userId, 'API_KEY_REVOKE', 'api_keys', $revokeKeyId, null, null, null, []);
+                $success = 'API key revoked';
+                break;
         }
     } catch (Exception $e) {
         $error = $e->getMessage();
@@ -197,6 +236,21 @@ $backupCodesCount = $isMfaEnabled ? $mfa->getBackupCodesCount($userId) : 0;
 
 // Get recent user activity
 $recentActivity = $auditLog->getUserActivity($userId, 30);
+
+// API keys for the REST API v1 (table arrives via migration 0001;
+// stay defensive so the profile page never breaks on it)
+$isSuperAdminUser = $user->isSuperAdmin($userId);
+$ownApiKeys = [];
+$allApiKeys = [];
+try {
+    $apiKeyManager = new ApiKey();
+    $ownApiKeys = $apiKeyManager->listForUser($userId);
+    if ($isSuperAdminUser) {
+        $allApiKeys = $apiKeyManager->listAll();
+    }
+} catch (Throwable $e) {
+    error_log('Profile API key listing failed: ' . $e->getMessage());
+}
 
 // Page title
 $pageTitle = 'User Profile';
@@ -430,6 +484,183 @@ $pageTitle = 'User Profile';
                     <?php endif; ?>
                 </div>
             </div>
+
+            <!-- API Keys -->
+            <div class="card mb-4">
+                <div class="card-header">
+                    <h5 class="card-title mb-0">
+                        <i class="bi bi-braces me-2"></i>
+                        API Keys
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <p class="text-muted">
+                        API keys authenticate scripts and integrations against the
+                        <strong>REST API v1</strong> (<code>/api/v1/</code>) as your account.
+                        A key can never do more than you can: it inherits your role and
+                        tenant assignments. The full key is shown <strong>once</strong>, at
+                        creation — store it somewhere safe.
+                    </p>
+
+                    <?php if (isset($newApiKey)): ?>
+                        <div class="alert alert-warning">
+                            <strong><i class="bi bi-exclamation-triangle me-1"></i>Copy your new API key now:</strong>
+                            <div class="mt-2"><code class="fs-6 user-select-all"><?php echo htmlspecialchars($newApiKey); ?></code></div>
+                            <small class="text-muted">It will not be shown again. Anyone holding this key can use the API with its scope, as you.</small>
+                        </div>
+                    <?php endif; ?>
+
+                    <form method="POST" class="row g-3 mb-4">
+                        <input type="hidden" name="action" value="create_api_key">
+                        <div class="col-md-5">
+                            <label for="api_key_name" class="form-label">Key name</label>
+                            <input type="text" class="form-control" id="api_key_name" name="api_key_name" placeholder="e.g. certbot on web01" maxlength="100" required>
+                        </div>
+                        <div class="col-md-3">
+                            <label for="api_key_scope" class="form-label">Scope</label>
+                            <select class="form-select" id="api_key_scope" name="api_key_scope">
+                                <option value="read">Read only</option>
+                                <option value="write">Read + write</option>
+                                <?php if ($isSuperAdminUser): ?>
+                                <option value="admin">Admin (super admin)</option>
+                                <?php endif; ?>
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <label for="api_key_expiry" class="form-label">Expires</label>
+                            <select class="form-select" id="api_key_expiry" name="api_key_expiry">
+                                <option value="0">Never</option>
+                                <option value="30">30 days</option>
+                                <option value="90">90 days</option>
+                                <option value="365">1 year</option>
+                            </select>
+                        </div>
+                        <div class="col-md-2 d-flex align-items-end">
+                            <button type="submit" class="btn btn-primary w-100">
+                                <i class="bi bi-plus-lg me-1"></i>
+                                Create Key
+                            </button>
+                        </div>
+                    </form>
+
+                    <?php if (!empty($ownApiKeys)): ?>
+                        <div class="table-responsive">
+                            <table class="table table-sm align-middle mb-0">
+                                <thead>
+                                    <tr>
+                                        <th>Name</th>
+                                        <th>Key</th>
+                                        <th>Scope</th>
+                                        <th>Created</th>
+                                        <th>Last used</th>
+                                        <th>Expires</th>
+                                        <th>Status</th>
+                                        <th></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                <?php foreach ($ownApiKeys as $k): ?>
+                                    <tr>
+                                        <td><?php echo htmlspecialchars($k['name']); ?></td>
+                                        <td><code><?php echo htmlspecialchars($k['key_prefix']); ?>&hellip;</code></td>
+                                        <td><span class="badge bg-<?php echo $k['scope'] === 'admin' ? 'danger' : ($k['scope'] === 'write' ? 'warning text-dark' : 'info text-dark'); ?>"><?php echo htmlspecialchars($k['scope']); ?></span></td>
+                                        <td><?php echo date('M j, Y', strtotime($k['created_at'])); ?></td>
+                                        <td><?php echo $k['last_used_at'] ? date('M j, Y H:i', strtotime($k['last_used_at'])) : 'Never'; ?></td>
+                                        <td><?php echo $k['expires_at'] ? date('M j, Y', strtotime($k['expires_at'])) : 'Never'; ?></td>
+                                        <td>
+                                            <?php if (!$k['is_active']): ?>
+                                                <span class="badge bg-secondary">Revoked</span>
+                                            <?php elseif ($k['expires_at'] && strtotime($k['expires_at']) < time()): ?>
+                                                <span class="badge bg-dark">Expired</span>
+                                            <?php else: ?>
+                                                <span class="badge bg-success">Active</span>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td class="text-end">
+                                            <?php if ($k['is_active']): ?>
+                                            <form method="POST" onsubmit="return confirm('Revoke this API key? Any script using it will stop working.');">
+                                                <input type="hidden" name="action" value="revoke_api_key">
+                                                <input type="hidden" name="api_key_id" value="<?php echo (int)$k['id']; ?>">
+                                                <button type="submit" class="btn btn-outline-danger btn-sm">
+                                                    <i class="bi bi-x-circle me-1"></i>Revoke
+                                                </button>
+                                            </form>
+                                            <?php endif; ?>
+                                        </td>
+                                    </tr>
+                                <?php endforeach; ?>
+                                </tbody>
+                            </table>
+                        </div>
+                    <?php else: ?>
+                        <p class="text-muted mb-0">You have no API keys yet.</p>
+                    <?php endif; ?>
+                </div>
+            </div>
+
+            <?php if ($isSuperAdminUser): ?>
+            <!-- All API Keys (super admin) -->
+            <div class="card mb-4">
+                <div class="card-header">
+                    <h5 class="card-title mb-0">
+                        <i class="bi bi-people me-2"></i>
+                        All API Keys (Admin)
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <?php if (!empty($allApiKeys)): ?>
+                        <div class="table-responsive">
+                            <table class="table table-sm align-middle mb-0">
+                                <thead>
+                                    <tr>
+                                        <th>Owner</th>
+                                        <th>Name</th>
+                                        <th>Key</th>
+                                        <th>Scope</th>
+                                        <th>Last used</th>
+                                        <th>Status</th>
+                                        <th></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                <?php foreach ($allApiKeys as $k): ?>
+                                    <tr>
+                                        <td><?php echo htmlspecialchars($k['owner_username']); ?></td>
+                                        <td><?php echo htmlspecialchars($k['name']); ?></td>
+                                        <td><code><?php echo htmlspecialchars($k['key_prefix']); ?>&hellip;</code></td>
+                                        <td><span class="badge bg-<?php echo $k['scope'] === 'admin' ? 'danger' : ($k['scope'] === 'write' ? 'warning text-dark' : 'info text-dark'); ?>"><?php echo htmlspecialchars($k['scope']); ?></span></td>
+                                        <td><?php echo $k['last_used_at'] ? date('M j, Y H:i', strtotime($k['last_used_at'])) : 'Never'; ?></td>
+                                        <td>
+                                            <?php if (!$k['is_active']): ?>
+                                                <span class="badge bg-secondary">Revoked</span>
+                                            <?php elseif ($k['expires_at'] && strtotime($k['expires_at']) < time()): ?>
+                                                <span class="badge bg-dark">Expired</span>
+                                            <?php else: ?>
+                                                <span class="badge bg-success">Active</span>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td class="text-end">
+                                            <?php if ($k['is_active']): ?>
+                                            <form method="POST" onsubmit="return confirm('Revoke this API key? Any script using it will stop working.');">
+                                                <input type="hidden" name="action" value="revoke_api_key">
+                                                <input type="hidden" name="api_key_id" value="<?php echo (int)$k['id']; ?>">
+                                                <button type="submit" class="btn btn-outline-danger btn-sm">
+                                                    <i class="bi bi-x-circle me-1"></i>Revoke
+                                                </button>
+                                            </form>
+                                            <?php endif; ?>
+                                        </td>
+                                    </tr>
+                                <?php endforeach; ?>
+                                </tbody>
+                            </table>
+                        </div>
+                    <?php else: ?>
+                        <p class="text-muted mb-0">No API keys exist yet.</p>
+                    <?php endif; ?>
+                </div>
+            </div>
+            <?php endif; ?>
         </div>
 
         <!-- Sidebar -->

@@ -619,6 +619,12 @@ class AuditLog {
     $actionMap['DDNS_TOKEN_ENABLE'] = 'DDNS Token Enabled';
     $actionMap['DDNS_TOKEN_DISABLE'] = 'DDNS Token Disabled';
 
+    // REST API v1
+    $actionMap['API_KEY_CREATE'] = 'API Key Created';
+    $actionMap['API_KEY_REVOKE'] = 'API Key Revoked';
+    $actionMap['API_AUTH_FAILED'] = 'API Auth Failed';
+    $actionMap['API_RATE_LIMIT'] = 'API Rate Limited';
+
         return $actionMap[$action] ?? $action;
     }
 
