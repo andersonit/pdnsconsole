@@ -81,7 +81,7 @@ if ($themeInfo['effective_dark']) {
     <link href="<?php echo $settings->getThemeUrl(); ?>" rel="stylesheet">
     
     <!-- Custom CSS -->
-    <link href="../assets/css/custom.css" rel="stylesheet">
+    <link href="../assets/css/custom.css?v=<?php echo @filemtime($_SERVER['DOCUMENT_ROOT'] . '/assets/css/custom.css') ?: 1; ?>" rel="stylesheet">
     
     <!-- Bootstrap Icons -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css" rel="stylesheet">

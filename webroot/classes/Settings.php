@@ -269,8 +269,10 @@ class Settings {
     /**
      * Get theme CSS URL based on current theme setting
      */
-    public function getThemeUrl() {
-        $theme = $this->get('theme_name', 'default');
+    public function getThemeUrl($theme = null) {
+        if ($theme === null) {
+            $theme = $this->getCurrentTheme();
+        }
         
         if ($theme === 'default') {
             return 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css';
@@ -290,7 +292,38 @@ class Settings {
      * Get current theme name
      */
     public function getCurrentTheme() {
-        return $this->get('theme_name', 'default');
+        $theme = $this->get('theme_name', 'spacelab');
+        // Stored values from before the theme list was curated to the
+        // light/dark pair resolve to the light default, never an error.
+        return array_key_exists($theme, AVAILABLE_THEMES) ? $theme : 'spacelab';
+    }
+
+    /**
+     * Get the appearance mode: auto (follow the visitor's system
+     * setting), light, or dark. Defaults to auto when unset/invalid.
+     */
+    public function getThemeMode() {
+        $mode = $this->get('theme_mode', 'auto');
+        return in_array($mode, ['auto', 'light', 'dark'], true) ? $mode : 'auto';
+    }
+
+    /**
+     * Set the appearance mode. The light/dark pair behind the modes is
+     * spacelab/darkly; theme_name and the legacy dark_mode flag are
+     * kept in sync so every other reader sees a consistent state. In
+     * auto mode theme_name holds the light theme (the server-rendered
+     * default); the client swaps to the dark theme when the system
+     * prefers dark (see includes/theme_auto.php).
+     */
+    public function setThemeMode($mode) {
+        if (!in_array($mode, ['auto', 'light', 'dark'], true)) {
+            return false;
+        }
+        $ok = $this->set('theme_mode', $mode, 'Appearance mode (auto/light/dark)', 'branding');
+        $theme = ($mode === 'dark') ? 'darkly' : 'spacelab';
+        $this->set('theme_name', $theme, 'Current Bootstrap theme', 'branding');
+        $this->set('dark_mode', $mode === 'dark' ? '1' : '0', 'Enable dark mode overlay', 'branding');
+        return $ok;
     }
     
     /**
@@ -298,7 +331,11 @@ class Settings {
      */
     public function setTheme($theme) {
         if ($this->isValidTheme($theme)) {
-            return $this->set('theme_name', $theme, 'Current Bootstrap theme', 'branding');
+            $ok = $this->set('theme_name', $theme, 'Current Bootstrap theme', 'branding');
+            // Keep the appearance mode in sync with direct theme choices.
+            $this->set('theme_mode', $theme === 'darkly' ? 'dark' : 'light', 'Appearance mode (auto/light/dark)', 'branding');
+            $this->set('dark_mode', $theme === 'darkly' ? '1' : '0', 'Enable dark mode overlay', 'branding');
+            return $ok;
         }
         return false;
     }
@@ -321,8 +358,9 @@ class Settings {
      * Set dark mode
      */
     public function setDarkMode($enabled) {
-        $value = $enabled ? '1' : '0';
-        return $this->set('dark_mode', $value, 'Enable dark mode overlay', 'branding');
+        // The dark_mode flag is now one face of the appearance mode;
+        // route through setThemeMode so all three settings stay in sync.
+        return $this->setThemeMode($enabled ? 'dark' : 'light');
     }
     
     /**
@@ -346,6 +384,7 @@ class Settings {
         return [
             'theme' => $theme,
             'theme_name' => AVAILABLE_THEMES[$theme],
+            'mode' => $this->getThemeMode(),
             'dark_mode' => $isDarkMode,
             'naturally_dark' => $isNaturallyDark,
             'effective_dark' => $isDarkMode || $isNaturallyDark,

@@ -93,7 +93,8 @@ try {
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 
 <!-- Theme Selector JS -->
-<script src="assets/js/theme-selector.js"></script>
+<?php $themeSelectorVer = @filemtime($_SERVER['DOCUMENT_ROOT'] . '/assets/js/theme-selector.js') ?: 1; ?>
+<script src="assets/js/theme-selector.js?v=<?php echo $themeSelectorVer; ?>"></script>
 
 <!-- Custom JS -->
 <script>

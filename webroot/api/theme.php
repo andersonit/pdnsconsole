@@ -47,6 +47,7 @@ try {
         $response = [
             'success' => true,
             'current_theme' => $themeInfo['theme'],
+            'mode' => $themeInfo['mode'],
             'theme_name' => $themeInfo['theme_name'],
             'dark_mode' => $themeInfo['dark_mode'],
             'naturally_dark' => $themeInfo['naturally_dark'],
@@ -63,7 +64,34 @@ try {
         // Handle theme change or dark mode toggle
         $input = json_decode(file_get_contents('php://input'), true);
 
-        if (isset($input['theme'])) {
+        if (isset($input['mode'])) {
+            // Appearance mode: auto (system) / light / dark
+            $mode = $input['mode'];
+
+            if (!in_array($mode, ['auto', 'light', 'dark'], true)) {
+                throw new Exception('Invalid appearance mode');
+            }
+
+            $success = $settings->setThemeMode($mode);
+
+            if ($success) {
+                $themeInfo = $settings->getThemeInfo();
+                $response = [
+                    'success' => true,
+                    'message' => 'Appearance updated successfully',
+                    'theme' => $themeInfo['theme'],
+                    'mode' => $themeInfo['mode'],
+                    'theme_name' => $themeInfo['theme_name'],
+                    'dark_mode' => $themeInfo['dark_mode'],
+                    'naturally_dark' => $themeInfo['naturally_dark'],
+                    'effective_dark' => $themeInfo['effective_dark'],
+                    'theme_url' => $themeInfo['theme_url']
+                ];
+            } else {
+                throw new Exception('Failed to update appearance mode');
+            }
+
+        } elseif (isset($input['theme'])) {
             // Change theme
             $theme = $input['theme'];
 
@@ -79,6 +107,7 @@ try {
                     'success' => true,
                     'message' => 'Theme updated successfully',
                     'theme' => $themeInfo['theme'],
+                    'mode' => $themeInfo['mode'],
                     'theme_name' => $themeInfo['theme_name'],
                     'dark_mode' => $themeInfo['dark_mode'],
                     'naturally_dark' => $themeInfo['naturally_dark'],
@@ -100,6 +129,7 @@ try {
                     'success' => true,
                     'message' => 'Dark mode ' . ($darkMode ? 'enabled' : 'disabled'),
                     'theme' => $themeInfo['theme'],
+                    'mode' => $themeInfo['mode'],
                     'theme_name' => $themeInfo['theme_name'],
                     'dark_mode' => $themeInfo['dark_mode'],
                     'naturally_dark' => $themeInfo['naturally_dark'],

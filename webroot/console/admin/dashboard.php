@@ -46,7 +46,7 @@ include $_SERVER['DOCUMENT_ROOT'] . '/includes/header.php';
     <style>
         .dash-tile {
             min-height: 120px;
-            border: 1px solid rgba(0, 0, 0, .075);
+            border: 1px solid var(--bs-border-color);
             border-radius: .5rem;
             padding: 1rem;
             display: flex;
@@ -54,7 +54,6 @@ include $_SERVER['DOCUMENT_ROOT'] . '/includes/header.php';
             justify-content: center;
             flex-direction: column;
             text-align: center;
-            transition: all .12s ease-in-out
         }
 
         .dash-tile .icon-wrap {
@@ -71,11 +70,7 @@ include $_SERVER['DOCUMENT_ROOT'] . '/includes/header.php';
             font-weight: 600
         }
 
-        .dash-tile small {
-            color: #6c757d
-        }
-
-        /* Remove link underlines on admin tiles in all states */
+        /* Tiles are links: no underlines in any state */
         a.dash-tile,
         a.dash-tile:hover,
         a.dash-tile:focus,
@@ -86,12 +81,6 @@ include $_SERVER['DOCUMENT_ROOT'] . '/includes/header.php';
         .dash-tile .title,
         .dash-tile small {
             text-decoration: none !important;
-        }
-
-        .dash-tile:hover {
-            transform: translateY(-2px);
-            text-decoration: none;
-            box-shadow: 0 .25rem .75rem rgba(0, 0, 0, .05)
         }
 
         /* Make hero tile support stretched-link */
@@ -232,7 +221,7 @@ include $_SERVER['DOCUMENT_ROOT'] . '/includes/header.php';
                                 <div class="title">Branding</div><small>White-label Branding</small>
                             </a></div>
                         <div class="col-6 col-md-4 col-xl-3"><a href="?page=admin_system" class="dash-tile text-body">
-                                <div class="icon-wrap bg-dark bg-opacity-10"><i class="bi bi-cpu text-dark fs-5"></i></div>
+                                <div class="icon-wrap bg-secondary bg-opacity-10"><i class="bi bi-cpu text-secondary fs-5"></i></div>
                                 <div class="title">System Info</div><small>Health & maintenance</small>
                             </a></div>
                         <div class="col-6 col-md-4 col-xl-3"><a href="?page=admin_audit" class="dash-tile text-body">

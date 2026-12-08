@@ -1,18 +1,16 @@
-/* 
+/*
  * PDNS Console - Theme System CSS
- * 
- * This CSS handles:
- * 1. Dark mode overlay implementation
- * 2. Theme-compatible styling with CSS variables
- * 3. Smooth transitions between themes
- * 4. Theme selector UI components
+ *
+ * BACK-TO-BASICS BUILD (dev site only, Dec 6, 2026):
+ * The dark-mode overlay implementation (hardcoded dark re-skin applied
+ * over light themes) and all component overrides have been removed so
+ * Bootswatch themes render stock. What remains is only the theme
+ * selector's own UI styling. Dark appearance now comes from choosing a
+ * naturally dark Bootswatch theme.
+ * The original file is preserved in git history (main branch).
  */
 
-/* === Theme Transitions === */
-/* Removed transitions to prevent visual glitches during theme changes */
-
 /* === Theme Selector UI === */
-/* Simplified theme selector styling */
 
 /* Theme preview styling */
 #themePreview {
@@ -24,6 +22,8 @@
     display: flex;
     flex-direction: column;
     justify-content: center;
+    border-radius: 6px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
 }
 
 #themePreview::after {
@@ -42,228 +42,6 @@
     padding-left: 1rem;
 }
 
-/* === Dark Mode Implementation === */
-/* Applied when dark_mode is enabled but using light theme */
-body.dark-mode {
-    /* Invert base colors */
-    --bs-body-bg: #222;
-    --bs-body-color: #e0e0e0;
-    color-scheme: dark;
-}
-
-/* Dark mode card overrides */
-body.dark-mode .card {
-    background-color: #333;
-    border-color: #444;
-}
-
-body.dark-mode .card-header {
-    background-color: #2a2a2a;
-    border-color: #444;
-}
-
-/* Dark mode theme selector overrides */
-body.dark-mode .theme-name-placeholder {
-    background: linear-gradient(135deg, #333 0%, #444 100%);
-    color: #adb5bd;
-}
-
-body.dark-mode .modal-content {
-    background-color: #333;
-    border-color: #444;
-}
-
-body.dark-mode .modal-header,
-body.dark-mode .modal-footer {
-    border-color: #444;
-}
-
-body.dark-mode .nav-tabs {
-    border-color: #444;
-}
-
-body.dark-mode .nav-tabs .nav-link.active {
-    background-color: #333;
-    color: #fff;
-    border-color: #444 #444 #333;
-}
-
-/* Dark mode table overrides */
-body.dark-mode .table {
-    color: #e0e0e0;
-}
-
-body.dark-mode .table-striped > tbody > tr:nth-of-type(odd) {
-    color: #e0e0e0;
-    background-color: rgba(255, 255, 255, 0.05);
-}
-
-body.dark-mode .table-hover tbody tr:hover {
-    color: #fff;
-    background-color: rgba(255, 255, 255, 0.1);
-}
-
-/* Dark mode sortable table header links on Zones page */
-/* Light mode sortable header links: match default header text color and style */
-.table thead a.zone-sort-link,
-.table thead .zone-sort-link,
-.table thead .zone-sort-link:link,
-.table thead .zone-sort-link:visited,
-.table thead .zone-sort-link:hover,
-.table thead .zone-sort-link:active,
-.table thead .zone-sort-link:focus {
-    color: inherit !important; /* override Bootstrap link color */
-    text-decoration: none; /* no underline in headers */
-}
-
-/* Dark mode: make sortable headers match unsortable header color and no hover color change */
-body.dark-mode .table thead .zone-sort-link {
-    color: inherit;
-    text-decoration: none;
-}
-body.dark-mode .table thead .zone-sort-link:hover {
-    color: inherit;
-    text-decoration: none;
-}
-
-/* Records button: dark outline in light mode (via btn-outline-dark), light outline in dark mode */
-body.dark-mode .records-btn {
-    color: #f8f9fa;
-    border-color: #f8f9fa;
-}
-body.dark-mode .records-btn:hover,
-body.dark-mode .records-btn:focus {
-    background-color: rgba(248, 249, 250, 0.1);
-    color: #ffffff;
-    border-color: #ffffff;
-}
-
-/* Dark mode form controls */
-body.dark-mode .form-control,
-body.dark-mode .form-select,
-body.dark-mode .input-group-text {
-    background-color: #333;
-    border-color: #555;
-    color: #e0e0e0;
-}
-
-body.dark-mode .form-control:focus,
-body.dark-mode .form-select:focus {
-    background-color: #3a3a3a;
-    border-color: var(--bs-primary);
-    color: #fff;
-}
-
-/* Dark mode placeholder visibility */
-/* Standard */
-body.dark-mode .form-control::placeholder,
-body.dark-mode input::placeholder,
-body.dark-mode textarea::placeholder {
-    color: #9aa0a6; /* mid-gray for contrast on #333 */
-    opacity: 1;     /* ensure full opacity */
-}
-/* Disabled inputs keep readable placeholders */
-body.dark-mode .form-control:disabled::placeholder,
-body.dark-mode input:disabled::placeholder,
-body.dark-mode textarea:disabled::placeholder {
-    color: #8a949e;
-    opacity: 1;
-}
-/* WebKit */
-body.dark-mode .form-control::-webkit-input-placeholder,
-body.dark-mode input::-webkit-input-placeholder,
-body.dark-mode textarea::-webkit-input-placeholder { color: #9aa0a6; }
-/* Firefox */
-body.dark-mode .form-control::-moz-placeholder,
-body.dark-mode input::-moz-placeholder,
-body.dark-mode textarea::-moz-placeholder { color: #9aa0a6; opacity: 1; }
-/* IE 10-11 */
-body.dark-mode .form-control:-ms-input-placeholder,
-body.dark-mode input:-ms-input-placeholder,
-body.dark-mode textarea:-ms-input-placeholder { color: #9aa0a6; }
-/* Legacy Edge */
-body.dark-mode .form-control::-ms-input-placeholder,
-body.dark-mode input::-ms-input-placeholder,
-body.dark-mode textarea::-ms-input-placeholder { color: #9aa0a6; }
-
-/* Dark mode navbar */
-body.dark-mode .navbar-light {
-    background-color: #333 !important;
-}
-
-body.dark-mode .navbar-light .navbar-brand,
-body.dark-mode .navbar-light .navbar-nav .nav-link {
-    color: #e0e0e0;
-}
-
-body.dark-mode .navbar-light .navbar-nav .nav-link:hover {
-    color: #fff;
-}
-
-/* Dark mode modals */
-body.dark-mode .modal-content {
-    background-color: #333;
-    border-color: #444;
-}
-
-body.dark-mode .modal-header {
-    border-color: #444;
-}
-
-body.dark-mode .modal-footer {
-    border-color: #444;
-}
-
-/* Dark mode dropdowns */
-body.dark-mode .dropdown-menu {
-    background-color: #333;
-    border-color: #444;
-}
-
-/* Dark mode helper text (Bootstrap .form-text and .text-muted) */
-body.dark-mode .form-text,
-body.dark-mode .text-muted {
-    color: #9aa0a6 !important; /* readable mid-gray */
-}
-
-/* Zone name link styling: inherit color with subtle hover underline */
-.table .zone-name-link,
-.table .zone-name-link:link,
-.table .zone-name-link:visited,
-.table .zone-name-link:active,
-.table .zone-name-link:focus {
-    color: inherit !important;
-    text-decoration: none;
-}
-.table .zone-name-link:hover {
-    color: inherit !important;
-    text-decoration: underline;
-}
-
-body.dark-mode .dropdown-item {
-    color: #e0e0e0;
-}
-
-body.dark-mode .dropdown-item:hover {
-    background-color: #444;
-    color: #fff;
-}
-
-/* Dark mode list groups */
-body.dark-mode .list-group-item {
-    background-color: #333;
-    border-color: #444;
-    color: #e0e0e0;
-}
-
-/* Dark mode alerts */
-body.dark-mode .alert:not(.alert-primary):not(.alert-secondary):not(.alert-success):not(.alert-danger):not(.alert-warning):not(.alert-info) {
-    background-color: #333;
-    color: #e0e0e0;
-    border-color: #444;
-}
-
-/* === Simplified Theme Selector Styles === */
 /* Theme select dropdown styling */
 #themeSelect {
     border-radius: 6px;
@@ -271,35 +49,14 @@ body.dark-mode .alert:not(.alert-primary):not(.alert-secondary):not(.alert-succe
     padding: 0.5rem;
 }
 
-/* Theme preview styling */
-#themePreview {
-    border-radius: 6px;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
-    transition: all 0.3s ease;
-}
-
-/* Dark mode toggle styling */
+/* Dark mode toggle control sizing */
 #darkModeToggle {
     cursor: pointer;
     height: 1.5rem;
     width: 3rem;
 }
 
-/* Search box styling */
-/* Theme selector form control styling */
-.modal-body .form-control,
-.modal-body .form-select {
-    border-radius: 6px;
-    padding: 0.5rem;
-}
-
-/* Dark mode switch custom styling */
-.form-check-input:checked {
-    background-color: var(--bs-primary);
-    border-color: var(--bs-primary);
-}
-
-/* Theme tab navigation improvements */
+/* Theme tab navigation (picker's own tabs; colors follow the theme) */
 #themeTabs .nav-link {
     color: var(--bs-body-color);
 }
@@ -309,42 +66,51 @@ body.dark-mode .alert:not(.alert-primary):not(.alert-secondary):not(.alert-succe
     font-weight: 500;
 }
 
-body.dark-mode #themeTabs .nav-link {
-    color: #e0e0e0;
-}
-
-body.dark-mode #themeTabs .nav-link.active {
-    color: var(--bs-primary);
-    background-color: #2a2a2a;
-    border-color: #444 #444 #2a2a2a;
-}
-
-/* Toast modifications for dark mode */
-body.dark-mode .toast {
-    background-color: #333;
-    color: #e0e0e0;
-}
-
 /* === Media Queries for Theme Selector === */
 @media (max-width: 767.98px) {
     .theme-grid {
         max-height: 50vh;
     }
-    
+
     .theme-preview {
         height: 80px;
     }
-    
+
     .theme-card .card-body {
         padding: 0.75rem;
     }
-    
+
     .theme-card .card-body h6 {
         font-size: 0.9rem;
     }
-    
+
     .theme-card .btn-group .btn {
         padding: 0.25rem 0.5rem;
         font-size: 0.75rem;
     }
+}
+
+
+/* Dark-mode outline buttons: btn-outline-secondary and btn-outline-dark
+   are near-invisible on the dark theme background (gray / near-black on
+   dark gray - e.g. Zone Management's Import CSV, Clear, comment and
+   Records buttons). Give them the light outline treatment (white
+   border and text, inverting on hover) whenever the dark theme is in
+   effect. The dark context is marked by body.dark-mode (rendered by
+   the server for explicit dark mode) or html.dark-mode (kept in sync
+   by theme_auto.php in System mode). Light mode is untouched. */
+body.dark-mode .btn-outline-secondary,
+body.dark-mode .btn-outline-dark,
+html.dark-mode .btn-outline-secondary,
+html.dark-mode .btn-outline-dark {
+    --bs-btn-color: #f8f9fa;
+    --bs-btn-border-color: #f8f9fa;
+    --bs-btn-hover-color: #000;
+    --bs-btn-hover-bg: #f8f9fa;
+    --bs-btn-hover-border-color: #f8f9fa;
+    --bs-btn-active-color: #000;
+    --bs-btn-active-bg: #f8f9fa;
+    --bs-btn-active-border-color: #f8f9fa;
+    --bs-btn-disabled-color: #f8f9fa;
+    --bs-btn-disabled-border-color: #f8f9fa;
 }

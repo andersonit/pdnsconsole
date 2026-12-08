@@ -563,7 +563,7 @@ if (class_exists('LicenseManager')) {
                             <tr>
                                 <th>
                                     <a href="?page=records&domain_id=<?php echo $domainId; ?>&search=<?php echo urlencode($search); ?>&type=<?php echo urlencode($typeFilter); ?>&sort=name&order=<?php echo $sortBy === 'name' && $sortOrder === 'ASC' ? 'DESC' : 'ASC'; ?>&limit=<?php echo $limit; ?>"
-                                        class="text-decoration-none text-dark">
+                                        class="text-decoration-none">
                                         Name
                                         <?php if ($sortBy === 'name'): ?>
                                             <i class="bi bi-chevron-<?php echo $sortOrder === 'ASC' ? 'up' : 'down'; ?>"></i>
@@ -572,7 +572,7 @@ if (class_exists('LicenseManager')) {
                                 </th>
                                 <th>
                                     <a href="?page=records&domain_id=<?php echo $domainId; ?>&search=<?php echo urlencode($search); ?>&type=<?php echo urlencode($typeFilter); ?>&sort=type&order=<?php echo $sortBy === 'type' && $sortOrder === 'ASC' ? 'DESC' : 'ASC'; ?>&limit=<?php echo $limit; ?>"
-                                        class="text-decoration-none text-dark">
+                                        class="text-decoration-none">
                                         Type
                                         <?php if ($sortBy === 'type'): ?>
                                             <i class="bi bi-chevron-<?php echo $sortOrder === 'ASC' ? 'up' : 'down'; ?>"></i>
@@ -581,7 +581,7 @@ if (class_exists('LicenseManager')) {
                                 </th>
                                 <th>
                                     <a href="?page=records&domain_id=<?php echo $domainId; ?>&search=<?php echo urlencode($search); ?>&type=<?php echo urlencode($typeFilter); ?>&sort=content&order=<?php echo $sortBy === 'content' && $sortOrder === 'ASC' ? 'DESC' : 'ASC'; ?>&limit=<?php echo $limit; ?>"
-                                        class="text-decoration-none text-dark">
+                                        class="text-decoration-none">
                                         Content
                                         <?php if ($sortBy === 'content'): ?>
                                             <i class="bi bi-chevron-<?php echo $sortOrder === 'ASC' ? 'up' : 'down'; ?>"></i>

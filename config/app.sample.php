@@ -48,72 +48,27 @@ define('UPLOAD_PATH', '/uploads');
 
 // Bootswatch Themes Available
 define('AVAILABLE_THEMES', [
-    'default' => 'Default Bootstrap',
-    'cerulean' => 'Cerulean',
-    'cosmo' => 'Cosmo',
-    'cyborg' => 'Cyborg',
-    'darkly' => 'Darkly',
-    'flatly' => 'Flatly',
-    'journal' => 'Journal',
-    'litera' => 'Litera',
-    'lumen' => 'Lumen',
-    'lux' => 'Lux',
-    'materia' => 'Materia',
-    'minty' => 'Minty',
-    'morph' => 'Morph',
-    'pulse' => 'Pulse',
-    'quartz' => 'Quartz',
-    'sandstone' => 'Sandstone',
-    'simplex' => 'Simplex',
-    'sketchy' => 'Sketchy',
-    'slate' => 'Slate',
-    'solar' => 'Solar',
     'spacelab' => 'Spacelab',
-    'superhero' => 'Superhero',
-    'united' => 'United',
-    'vapor' => 'Vapor',
-    'yeti' => 'Yeti',
-    'zephyr' => 'Zephyr'
+    'darkly' => 'Darkly'
 ]);
 
 // Dark themes that are naturally dark
 define('NATURALLY_DARK_THEMES', [
-    'cyborg', 'darkly', 'slate', 'solar', 'superhero', 'vapor', 'quartz'
+    'darkly'
 ]);
 
-// Theme categories for better organization
+// Theme categories for better organization.
+// The pair backs the light/dark appearance modes; the names are a
+// backend detail and are not presented as user-facing choices.
 define('THEME_CATEGORIES', [
     'light' => [
-        'default' => 'Default Bootstrap',
-        'cerulean' => 'Cerulean',
-        'cosmo' => 'Cosmo',
-        'flatly' => 'Flatly',
-        'journal' => 'Journal',
-        'litera' => 'Litera',
-        'lumen' => 'Lumen',
-        'lux' => 'Lux',
-        'materia' => 'Materia',
-        'minty' => 'Minty',
-        'morph' => 'Morph',
-        'pulse' => 'Pulse',
-        'sandstone' => 'Sandstone',
-        'simplex' => 'Simplex',
-        'sketchy' => 'Sketchy',
-        'spacelab' => 'Spacelab',
-        'united' => 'United',
-        'yeti' => 'Yeti',
-        'zephyr' => 'Zephyr'
+        'spacelab' => 'Spacelab'
     ],
     'dark' => [
-        'cyborg' => 'Cyborg',
-        'darkly' => 'Darkly',
-        'quartz' => 'Quartz',
-        'slate' => 'Slate',
-        'solar' => 'Solar',
-        'superhero' => 'Superhero',
-        'vapor' => 'Vapor'
+        'darkly' => 'Darkly'
     ]
 ]);
+
 
 // Error Reporting
 if (PDNS_ENV === 'development') {
