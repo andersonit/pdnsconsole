@@ -88,10 +88,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$requiresMFA) {
     <meta name="csrf-token" content="<?php echo htmlspecialchars($csrfToken); ?>">
     
     <!-- Bootstrap CSS -->
-    <link href="<?php echo $settings->getThemeUrl(); ?>" rel="stylesheet">
+    <link href="<?php echo $settings->getThemeUrl(); ?>" rel="stylesheet" id="theme-stylesheet" data-theme="<?php echo htmlspecialchars($settings->getCurrentTheme()); ?>" data-mode="<?php echo htmlspecialchars($settings->getThemeMode()); ?>">
+    <?php include __DIR__ . '/../includes/theme_auto.php'; ?>
     
     <!-- Custom CSS -->
-    <link href="assets/css/custom.css" rel="stylesheet">
+    <link href="assets/css/custom.css?v=<?php echo @filemtime($_SERVER['DOCUMENT_ROOT'] . '/assets/css/custom.css') ?: 1; ?>" rel="stylesheet">
 </head>
 <body class="<?php echo $bodyClasses; ?>">
     <div class="login-container">

@@ -143,6 +143,50 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $message = 'Two-factor authentication reset successfully.';
                 $messageType = 'success';
                 break;
+
+            case 'archive_user':
+                $userId = intval($_POST['user_id'] ?? 0);
+
+                if ($userId === intval($currentUser['id'])) {
+                    throw new Exception('You cannot archive your own account.');
+                }
+
+                $target = $user->getById($userId);
+                if (!$target) {
+                    throw new Exception('User not found.');
+                }
+
+                // Never archive the last active super admin
+                if ($target['role'] === 'super_admin') {
+                    $others = $db->fetch(
+                        "SELECT COUNT(*) AS c FROM admin_users WHERE role = 'super_admin' AND is_active = 1 AND archived_at IS NULL AND id != ?",
+                        [$userId]
+                    );
+                    if (intval($others['c'] ?? 0) === 0) {
+                        throw new Exception('Cannot archive the last active super admin.');
+                    }
+                }
+
+                $archiveResult = $user->archive($userId);
+                if (empty($archiveResult['success'])) {
+                    throw new Exception($archiveResult['error'] ?? 'Failed to archive user');
+                }
+
+                $message = 'User archived. They can no longer sign in, and their history is preserved.';
+                $messageType = 'success';
+                break;
+
+            case 'unarchive_user':
+                $userId = intval($_POST['user_id'] ?? 0);
+
+                $unarchiveResult = $user->unarchive($userId);
+                if (empty($unarchiveResult['success'])) {
+                    throw new Exception($unarchiveResult['error'] ?? 'Failed to restore user');
+                }
+
+                $message = 'User restored and reactivated.';
+                $messageType = 'success';
+                break;
         }
     } catch (Exception $e) {
         $message = $e->getMessage();
@@ -151,7 +195,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-// Get all users with tenant information
+// Get users with tenant information (archived users hidden unless requested)
+$showArchived = !empty($_GET['show_archived']);
+$archivedFilter = $showArchived ? "WHERE u.archived_at IS NOT NULL" : "WHERE u.archived_at IS NULL";
 $users = $db->fetchAll(
     "SELECT u.*, 
             GROUP_CONCAT(t.name SEPARATOR ', ') as tenant_names,
@@ -159,6 +205,7 @@ $users = $db->fetchAll(
      FROM admin_users u
      LEFT JOIN user_tenants ut ON u.id = ut.user_id
      LEFT JOIN tenants t ON ut.tenant_id = t.id
+     {$archivedFilter}
      GROUP BY u.id
      ORDER BY u.created_at DESC"
 );
@@ -218,8 +265,17 @@ include $_SERVER['DOCUMENT_ROOT'] . '/includes/header.php';
     <div class="row">
         <div class="col-12">
             <div class="card border-0 shadow-sm">
-                <div class="card-header bg-transparent border-0">
-                    <h6 class="card-title mb-0">System Users</h6>
+                <div class="card-header bg-transparent border-0 d-flex justify-content-between align-items-center">
+                    <h6 class="card-title mb-0"><?php echo $showArchived ? 'Archived Users' : 'System Users'; ?></h6>
+                    <?php if ($showArchived): ?>
+                        <a href="?page=admin_users" class="btn btn-sm btn-outline-secondary">
+                            <i class="bi bi-arrow-left me-1"></i>Back to System Users
+                        </a>
+                    <?php else: ?>
+                        <a href="?page=admin_users&show_archived=1" class="btn btn-sm btn-outline-secondary">
+                            <i class="bi bi-archive me-1"></i>Show Archived
+                        </a>
+                    <?php endif; ?>
                 </div>
                 <div class="card-body p-0">
                     <div class="table-responsive">
@@ -256,9 +312,13 @@ include $_SERVER['DOCUMENT_ROOT'] . '/includes/header.php';
                                             <?php endif; ?>
                                         </td>
                                         <td>
-                                            <span class="badge bg-<?php echo $userRecord['is_active'] ? 'success' : 'secondary'; ?>">
-                                                <?php echo $userRecord['is_active'] ? 'Active' : 'Inactive'; ?>
-                                            </span>
+                                            <?php if (!empty($userRecord['archived_at'])): ?>
+                                                <span class="badge bg-dark" title="Archived <?php echo htmlspecialchars(date('M j, Y', strtotime($userRecord['archived_at']))); ?>">Archived</span>
+                                            <?php else: ?>
+                                                <span class="badge bg-<?php echo $userRecord['is_active'] ? 'success' : 'secondary'; ?>">
+                                                    <?php echo $userRecord['is_active'] ? 'Active' : 'Inactive'; ?>
+                                                </span>
+                                            <?php endif; ?>
                                         </td>
                                         <td>
                                             <?php if ($userRecord['last_login']): ?>
@@ -269,18 +329,31 @@ include $_SERVER['DOCUMENT_ROOT'] . '/includes/header.php';
                                         </td>
                                         <td>
                                             <div class="btn-group btn-group-sm">
-                                                <button type="button" class="btn btn-outline-primary" 
-                                                        onclick="editUser(<?php echo htmlspecialchars(json_encode($userRecord)); ?>)">
-                                                    <i class="bi bi-pencil"></i>
-                                                </button>
-                                                <button type="button" class="btn btn-outline-warning"
-                                                        onclick="resetPassword(<?php echo $userRecord['id']; ?>, '<?php echo htmlspecialchars($userRecord['username']); ?>')">
-                                                    <i class="bi bi-key"></i>
-                                                </button>
-                                                <button type="button" class="btn btn-outline-info"
-                                                        onclick="resetMFA(<?php echo $userRecord['id']; ?>, '<?php echo htmlspecialchars($userRecord['username']); ?>')">
-                                                    <i class="bi bi-shield-x"></i>
-                                                </button>
+                                                <?php if (!empty($userRecord['archived_at'])): ?>
+                                                    <button type="button" class="btn btn-outline-success" title="Restore user"
+                                                            onclick="unarchiveUser(<?php echo $userRecord['id']; ?>, '<?php echo htmlspecialchars($userRecord['username']); ?>')">
+                                                        <i class="bi bi-arrow-counterclockwise"></i>
+                                                    </button>
+                                                <?php else: ?>
+                                                    <button type="button" class="btn btn-outline-primary" 
+                                                            onclick="editUser(<?php echo htmlspecialchars(json_encode($userRecord)); ?>)">
+                                                        <i class="bi bi-pencil"></i>
+                                                    </button>
+                                                    <button type="button" class="btn btn-outline-warning"
+                                                            onclick="resetPassword(<?php echo $userRecord['id']; ?>, '<?php echo htmlspecialchars($userRecord['username']); ?>')">
+                                                        <i class="bi bi-key"></i>
+                                                    </button>
+                                                    <button type="button" class="btn btn-outline-info"
+                                                            onclick="resetMFA(<?php echo $userRecord['id']; ?>, '<?php echo htmlspecialchars($userRecord['username']); ?>')">
+                                                        <i class="bi bi-shield-x"></i>
+                                                    </button>
+                                                    <?php if (intval($userRecord['id']) !== intval($currentUser['id'])): ?>
+                                                        <button type="button" class="btn btn-outline-danger" title="Archive user"
+                                                                onclick="archiveUser(<?php echo $userRecord['id']; ?>, '<?php echo htmlspecialchars($userRecord['username']); ?>')">
+                                                            <i class="bi bi-archive"></i>
+                                                        </button>
+                                                    <?php endif; ?>
+                                                <?php endif; ?>
                                             </div>
                                         </td>
                                     </tr>
@@ -468,6 +541,59 @@ include $_SERVER['DOCUMENT_ROOT'] . '/includes/header.php';
     </div>
 </div>
 
+<!-- Archive User Modal -->
+<div class="modal fade" id="archiveUserModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form method="POST">
+                <input type="hidden" name="action" value="archive_user">
+                <input type="hidden" name="user_id" id="archive_user_id">
+                <input type="hidden" name="csrf_token" value="<?php echo csrf_token(); ?>">
+                <div class="modal-header">
+                    <h5 class="modal-title">Archive User</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <p>Archive user: <strong id="archive_username"></strong></p>
+                    <div class="alert alert-warning">
+                        <i class="bi bi-exclamation-triangle me-2"></i>
+                        The account will be deactivated and hidden from the user list. The user record and its history are kept, and the account can be restored from the Archived Users view.
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-danger">Archive User</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Unarchive User Modal -->
+<div class="modal fade" id="unarchiveUserModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form method="POST" action="?page=admin_users&show_archived=1">
+                <input type="hidden" name="action" value="unarchive_user">
+                <input type="hidden" name="user_id" id="unarchive_user_id">
+                <input type="hidden" name="csrf_token" value="<?php echo csrf_token(); ?>">
+                <div class="modal-header">
+                    <h5 class="modal-title">Restore User</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <p>Restore user: <strong id="unarchive_username"></strong></p>
+                    <p class="text-muted mb-0">The account will be reactivated and will appear in the user list again.</p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-success">Restore User</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
 <script>
 function toggleTenantSelection() {
     const role = document.getElementById('role').value;
@@ -510,6 +636,18 @@ function resetMFA(userId, username) {
     document.getElementById('mfa_user_id').value = userId;
     document.getElementById('mfa_username').textContent = username;
     new bootstrap.Modal(document.getElementById('resetMFAModal')).show();
+}
+
+function archiveUser(userId, username) {
+    document.getElementById('archive_user_id').value = userId;
+    document.getElementById('archive_username').textContent = username;
+    new bootstrap.Modal(document.getElementById('archiveUserModal')).show();
+}
+
+function unarchiveUser(userId, username) {
+    document.getElementById('unarchive_user_id').value = userId;
+    document.getElementById('unarchive_username').textContent = username;
+    new bootstrap.Modal(document.getElementById('unarchiveUserModal')).show();
 }
 
 // Initialize tenant selection visibility

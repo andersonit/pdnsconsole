@@ -45,7 +45,8 @@ $bodyClasses = $themeInfo['effective_dark'] ? 'dark-mode' : '';
     ?>
     
     <!-- Bootstrap CSS Theme -->
-    <link href="<?php echo $settings->getThemeUrl(); ?>" rel="stylesheet" id="theme-stylesheet" data-theme="<?php echo htmlspecialchars($settings->getCurrentTheme()); ?>">
+    <link href="<?php echo $settings->getThemeUrl(); ?>" rel="stylesheet" id="theme-stylesheet" data-theme="<?php echo htmlspecialchars($settings->getCurrentTheme()); ?>" data-mode="<?php echo htmlspecialchars($settings->getThemeMode()); ?>">
+    <?php include __DIR__ . '/theme_auto.php'; ?>
     
     <!-- Bootstrap Icons -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css" crossorigin="anonymous">
@@ -79,145 +80,6 @@ $bodyClasses = $themeInfo['effective_dark'] ? 'dark-mode' : '';
             }
             
             return fetch(url, options);
-        }
-        
-        // Simple theme toggle (functional theme switcher)
-        function toggleTheme() {
-            showThemeSelector();
-        }
-        
-        // Show theme selector modal
-        function showThemeSelector() {
-            // Get available themes from API
-            fetch('api/theme.php')
-                .then(response => response.json())
-                .then(data => {
-                    if (data.success) {
-                        showThemeModal(data.available_themes, data.current_theme);
-                    } else {
-                        alert('Error loading themes: ' + data.error);
-                    }
-                })
-                .catch(error => {
-                    console.error('Theme API error:', error);
-                    alert('Error loading themes. Please try again. Details: ' + error.message);
-                });
-        }
-        
-        // Show theme selection modal
-        function showThemeModal(themes, currentTheme) {
-            let themeOptions = '';
-            for (const [key, name] of Object.entries(themes)) {
-                const isSelected = key === currentTheme ? 'selected' : '';
-                themeOptions += `<option value="${key}" ${isSelected}>${name}</option>`;
-            }
-            
-            const modalHtml = `
-                <div class="modal fade" id="themeModal" tabindex="-1">
-                    <div class="modal-dialog">
-                        <div class="modal-content">
-                            <div class="modal-header">
-                                <h5 class="modal-title">
-                                    <i class="bi bi-palette me-2"></i>Select Theme
-                                </h5>
-                                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                            </div>
-                            <div class="modal-body">
-                                <div class="mb-3">
-                                    <label for="themeSelect" class="form-label">Choose a Bootswatch theme:</label>
-                                    <select class="form-select" id="themeSelect">
-                                        ${themeOptions}
-                                    </select>
-                                </div>
-                                <div class="alert alert-info">
-                                    <i class="bi bi-info-circle me-2"></i>
-                                    Theme changes apply immediately and are saved automatically.
-                                </div>
-                            </div>
-                            <div class="modal-footer">
-                                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                                <button type="button" class="btn btn-primary" onclick="applyTheme()">Apply Theme</button>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            `;
-            
-            // Remove existing modal if present
-            const existingModal = document.getElementById('themeModal');
-            if (existingModal) {
-                existingModal.remove();
-            }
-            
-            // Add modal to page
-            document.body.insertAdjacentHTML('beforeend', modalHtml);
-            
-            // Show modal
-            const modal = new bootstrap.Modal(document.getElementById('themeModal'));
-            modal.show();
-            
-            // Add preview functionality
-            document.getElementById('themeSelect').addEventListener('change', function() {
-                previewTheme(this.value);
-            });
-        }
-        
-        // Preview theme without saving
-        function previewTheme(theme) {
-            const themeUrl = theme === 'default' 
-                ? 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css'
-                : `https://cdn.jsdelivr.net/npm/bootswatch@5.3.7/dist/${theme}/bootstrap.min.css`;
-            
-            // Update the Bootstrap CSS link
-            const bootstrapLink = document.querySelector('link[href*="bootstrap"]');
-            if (bootstrapLink) {
-                bootstrapLink.href = themeUrl;
-            }
-        }
-        
-        // Apply and save theme
-        function applyTheme() {
-            const selectedTheme = document.getElementById('themeSelect').value;
-            
-            // Show loading state
-            const applyButton = document.querySelector('#themeModal .btn-primary');
-            const originalText = applyButton.textContent;
-            applyButton.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Applying...';
-            applyButton.disabled = true;
-            
-            // Save theme via API
-            fetch('api/theme.php', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({ theme: selectedTheme })
-            })
-            .then(response => response.json())
-            .then(data => {
-                if (data.success) {
-                    // Theme applied successfully
-                    const modal = bootstrap.Modal.getInstance(document.getElementById('themeModal'));
-                    modal.hide();
-                    
-                    // Show success message
-                    showAlert('success', `Theme changed to ${data.theme_name} successfully!`);
-                    
-                    // Update the page with new theme URL
-                    previewTheme(selectedTheme);
-                    
-                } else {
-                    throw new Error(data.error || 'Failed to apply theme');
-                }
-            })
-            .catch(error => {
-                console.error('Theme application error:', error);
-                showAlert('danger', 'Error applying theme: ' + error.message);
-                
-                // Reset button
-                applyButton.textContent = originalText;
-                applyButton.disabled = false;
-            });
         }
         
         // Show alert message

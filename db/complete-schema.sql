@@ -118,6 +118,7 @@ CREATE TABLE admin_users (
     is_active BOOLEAN DEFAULT TRUE,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     last_login TIMESTAMP NULL,
+    archived_at TIMESTAMP NULL DEFAULT NULL,
     INDEX idx_username (username),
     INDEX idx_email (email)
 ) Engine=InnoDB CHARACTER SET 'utf8mb4';

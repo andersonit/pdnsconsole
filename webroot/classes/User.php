@@ -278,15 +278,54 @@ class User {
             return ['success' => false, 'error' => 'Failed to delete user'];
         }
     }
+
+    /**
+     * Archive user (soft delete)
+     *
+     * The row is kept so audit history and record attribution stay
+     * intact; the account is deactivated and hidden from user lists.
+     */
+    public function archive($userId) {
+        try {
+            $this->db->execute(
+                "UPDATE admin_users SET archived_at = NOW(), is_active = 0 WHERE id = ? AND archived_at IS NULL",
+                [$userId]
+            );
+
+            return ['success' => true, 'message' => 'User archived successfully'];
+        } catch (Exception $e) {
+            return ['success' => false, 'error' => 'Failed to archive user'];
+        }
+    }
+
+    /**
+     * Restore an archived user, back to active
+     */
+    public function unarchive($userId) {
+        try {
+            $this->db->execute(
+                "UPDATE admin_users SET archived_at = NULL, is_active = 1 WHERE id = ? AND archived_at IS NOT NULL",
+                [$userId]
+            );
+
+            return ['success' => true, 'message' => 'User restored successfully'];
+        } catch (Exception $e) {
+            return ['success' => false, 'error' => 'Failed to restore user'];
+        }
+    }
     
     /**
      * Get all users with pagination
      */
-    public function getAll($page = 1, $perPage = 25, $search = '', $role = '') {
+    public function getAll($page = 1, $perPage = 25, $search = '', $role = '', $includeArchived = false) {
         $offset = ($page - 1) * $perPage;
         $whereConditions = [];
         $params = [];
-        
+
+        if (!$includeArchived) {
+            $whereConditions[] = "archived_at IS NULL";
+        }
+
         if (!empty($search)) {
             $whereConditions[] = "(username LIKE ? OR email LIKE ?)";
             $searchTerm = '%' . $this->db->escapeLike($search) . '%';
@@ -311,7 +350,7 @@ class User {
         $params[] = $offset;
         
         $users = $this->db->fetchAll(
-            "SELECT id, username, email, role, is_active, created_at, last_login 
+            "SELECT id, username, email, role, is_active, created_at, last_login, archived_at 
              FROM admin_users 
              {$whereClause} 
              ORDER BY created_at DESC 
@@ -345,7 +384,7 @@ class User {
      */
     public function getUserTenants($userId) {
         return $this->db->fetchAll(
-            "SELECT t.id, t.name, t.contact_email, t.max_domains, t.is_active, t.created_at
+            "SELECT t.id, t.id AS tenant_id, t.name, t.contact_email, t.max_domains, t.is_active, t.created_at
              FROM tenants t
              JOIN user_tenants ut ON t.id = ut.tenant_id
              WHERE ut.user_id = ? AND t.is_active = 1

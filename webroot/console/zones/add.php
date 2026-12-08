@@ -139,40 +139,6 @@ $pageTitle = 'Add DNS Zone';
 
 <?php include __DIR__ . '/../../includes/header.php'; ?>
 
-<style>
-.zone-type-card {
-    transition: all 0.2s ease;
-    cursor: pointer;
-}
-
-.zone-type-card:hover {
-    box-shadow: 0 4px 8px rgba(0,0,0,0.1);
-    transform: translateY(-2px);
-}
-
-.zone-type-card .btn-check:checked + .btn {
-    background-color: var(--bs-primary);
-    border-color: var(--bs-primary);
-    color: white;
-}
-
-.zone-type-card .btn-check:checked + .btn.btn-outline-success {
-    background-color: var(--bs-success);
-    border-color: var(--bs-success);
-    color: white;
-}
-
-.zone-fields {
-    transition: all 0.3s ease;
-}
-
-#reverse-zone-preview {
-    min-height: 38px;
-    display: flex;
-    align-items: center;
-}
-</style>
-
 <div class="container-fluid py-4">
     <?php include_once $_SERVER['DOCUMENT_ROOT'] . '/includes/breadcrumbs.php';
         renderBreadcrumb([
